@@ -1,0 +1,9 @@
+Benny's Sumo Stars - vendored third-party code (kept local so the game runs offline)
+
+three.min.js
+  three.js r155 (UMD build), https://threejs.org - MIT License,
+  Copyright 2010-2023 three.js authors.
+  Byte-identical to the copies the hub already ships in NARBE Build n Bash and
+  NARBE Animal Friends (vendor/three.min.js).
+
+The file is not modified. See the project for its full license text.

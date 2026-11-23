@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Benny's Sumo Stars</title>
+<link href="../../../shared/offline-vendor/fonts/baloo2.css" rel="stylesheet">
+<link rel="stylesheet" href="css/sumo.css?v=2026.11.22.1">
+<script src="../../../shared/usage-analytics.js" defer></script>
+<link rel="icon" type="image/png" sizes="32x32" href="../../../images/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="../../../images/favicon-16.png">
+</head>
+<body>
+
+<div id="sumo" data-screen="menu"></div>
+
+<!-- Shared hub modules, in the hub's required order, before any game script. -->
+<script src="../../../shared/safe-audio.js" onerror="console.warn('safe-audio.js not loaded')"></script>
+<script src="../../../shared/platform.js"></script>
+<script src="../../../shared/scan-status-badge.js"></script>
+<script src="../../../shared/choice-scan.js"></script>
+<script src="../../../shared/choice-scan-adapter.js"></script>
+<link rel="stylesheet" href="../../../shared/scan-status-badge.css">
+<script src="../../../shared/voice-manager.js" onerror="console.warn('voice-manager.js not loaded')"></script>
+<script src="../../../shared/scan-manager.js" onerror="console.warn('scan-manager.js not loaded')"></script>
+<script src="../../../shared/ios-audio-fix.js" onerror="console.warn('ios-audio-fix.js not loaded')"></script>
+<script src="../../../shared/communication-channel.js"></script>
+<script src="../../../shared/communication-speech.js"></script>
+
+<script src="vendor/three.min.js"></script>
+
+<!-- Rules: no page, no timers, no unseeded luck. The same files run in the Node tests. -->
+<script src="js/core/rng.js?v=2026.11.22.1"></script>
+<script src="js/core/opponents.js?v=2026.11.22.1"></script>
+<script src="js/core/bout.js?v=2026.11.22.1"></script>
+<script src="js/core/meter.js?v=2026.11.22.1"></script>
+<script src="js/core/words.js?v=2026.11.22.1"></script>
+
+<!-- The page. -->
+<script src="js/settings.js?v=2026.11.22.1"></script>
+<script src="js/sound.js?v=2026.11.22.1"></script>
+<script src="js/world.js?v=2026.11.22.1"></script>
+<script src="js/input.js?v=2026.11.22.1"></script>
+<script src="js/ui.js?v=2026.11.22.1"></script>
+<script src="js/game.js?v=2026.11.22.1"></script>
+<script src="js/main.js?v=2026.11.22.1"></script>
+
+</body>
+</html>

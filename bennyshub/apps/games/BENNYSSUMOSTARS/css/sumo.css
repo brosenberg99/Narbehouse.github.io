@@ -1,0 +1,98 @@
+/* Benny's Sumo Stars (greybox).
+   High contrast, large targets (64 px or more), and a highlight that is colour AND thickness AND a lift. */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #3b2a52; }
+body { font-family: 'Baloo 2', 'Segoe UI', system-ui, sans-serif; color: #fff; }
+
+#sumo { position: fixed; inset: 0; }
+#sumo-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+[hidden] { display: none !important; }
+
+/* ---- buttons ---- */
+.sumo-btn {
+  font: inherit; font-weight: 700; color: #fff; background: #23183a;
+  border: 4px solid #fff; border-radius: 18px; min-height: 72px; padding: 10px 22px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  cursor: pointer; text-align: center; line-height: 1.15;
+  transition: transform .12s ease;
+}
+.sumo-btn .btn-label, .sumo-btn .move-name { font-size: clamp(22px, 3.2vmin, 34px); }
+.sumo-btn .btn-sub, .sumo-btn .move-sub { font-size: clamp(14px, 1.9vmin, 19px); font-weight: 600; color: #e6dcff; }
+.sumo-btn.is-disabled, .sumo-btn:disabled { opacity: .45; border-style: dashed; cursor: default; }
+
+/* The scan highlight: thick yellow ring with a black edge, a filled background, and a lift. */
+.sumo-btn.sumo-focus {
+  background: #ffd54f; color: #14101f; border-color: #14101f;
+  box-shadow: 0 0 0 7px #ffd54f, 0 0 0 11px #14101f;
+  transform: scale(1.06); z-index: 2; position: relative;
+}
+.sumo-btn.sumo-focus .btn-sub, .sumo-btn.sumo-focus .move-sub { color: #2a2140; }
+
+/* ---- menu card ---- */
+.sumo-card {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(880px, 94vw); max-height: 94vh; overflow: auto;
+  background: rgba(20, 14, 34, .93); border: 4px solid #fff; border-radius: 26px;
+  padding: clamp(14px, 2.6vmin, 28px);
+}
+.card-title { margin: 0 0 12px; text-align: center; font-size: clamp(28px, 5vmin, 52px); line-height: 1.1; }
+.card-body { margin: 0 0 16px; font-size: clamp(18px, 2.6vmin, 26px); line-height: 1.4; }
+.card-list { display: grid; grid-template-columns: 1fr; gap: 18px; padding: 12px; }
+.card-list.two-col { grid-template-columns: 1fr 1fr; gap: 18px 22px; }
+@media (max-width: 620px) { .card-list.two-col { grid-template-columns: 1fr; } }
+
+/* ---- match ---- */
+.sumo-hud { position: absolute; inset: 0; display: flex; flex-direction: column; pointer-events: none; padding: clamp(8px, 1.6vmin, 18px); }
+.sumo-hud > * { pointer-events: auto; }
+.sumo-hud.behind { opacity: .35; }
+.sumo-hud.behind > * { pointer-events: none; }
+
+.hud-top { display: flex; align-items: flex-start; gap: 14px; }
+.hud-side { flex: 0 0 auto; min-width: 150px; background: rgba(20, 14, 34, .85); border: 3px solid #fff; border-radius: 16px; padding: 6px 14px; }
+.hud-opp { text-align: right; }
+.hud-name { font-size: clamp(18px, 2.8vmin, 28px); font-weight: 800; }
+.hud-bal { font-size: clamp(16px, 2.4vmin, 24px); letter-spacing: 2px; white-space: nowrap; }
+.bal-word { font-size: .7em; letter-spacing: 0; margin-right: 6px; font-weight: 600; }
+.pip { display: inline-block; width: 1.1em; text-align: center; }
+
+.hud-ring { flex: 1 1 auto; background: rgba(20, 14, 34, .85); border: 3px solid #fff; border-radius: 16px; padding: 12px 18px 6px; }
+.hud-track { position: relative; height: 26px; display: flex; justify-content: space-between; align-items: center;
+  background: #d9b98a; border: 3px solid #14101f; border-radius: 13px; padding: 0 2px; }
+.hud-tick { width: 3px; height: 12px; background: #7a5a36; }
+.hud-tick.mid { height: 22px; background: #fff; width: 4px; }
+.hud-tick.edge { height: 22px; background: #14101f; width: 5px; }
+.hud-marker { position: absolute; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%;
+  background: #fff; border: 5px solid #14101f; transition: left .6s cubic-bezier(.2, .8, .2, 1); }
+.hud-ringtext { text-align: center; font-size: clamp(15px, 2.1vmin, 21px); font-weight: 600; margin-top: 4px; }
+
+.hud-caption { margin: auto auto 12px; max-width: min(1000px, 96%); text-align: center;
+  background: rgba(20, 14, 34, .9); border: 3px solid #fff; border-radius: 18px; padding: 10px 22px;
+  font-size: clamp(22px, 3.6vmin, 38px); font-weight: 700; line-height: 1.2; }
+
+/* The power meter. Green is also striped and labelled, and the best band is a brighter block:
+   the zones never depend on colour alone. */
+.hud-meter { position: relative; display: block; width: min(900px, 94%); height: 78px; margin: 0 auto 14px; padding: 0;
+  background: #23183a; border: 5px solid #fff; border-radius: 16px; overflow: hidden; cursor: pointer; }
+.meter-green { position: absolute; top: 0; bottom: 0; display: flex; align-items: flex-end; justify-content: center;
+  background: repeating-linear-gradient(45deg, #1f9d55 0 14px, #2fbf6b 14px 28px); border-left: 4px solid #fff; border-right: 4px solid #fff; }
+.meter-word { font: 800 16px/1.6 'Baloo 2', sans-serif; color: #fff; text-shadow: 0 1px 2px #000; letter-spacing: 2px; }
+.meter-best { position: absolute; top: 0; height: 55%; background: #fff7c2; border: 3px solid #14101f; border-top: 0; border-radius: 0 0 10px 10px; }
+.meter-mark { position: absolute; top: -4px; bottom: -4px; width: 16px; margin-left: -8px; background: #fff; border: 4px solid #14101f; border-radius: 8px; }
+.hud-meter.stopped .meter-mark { background: #ffd54f; width: 22px; margin-left: -11px; }
+
+.hud-choices { display: flex; gap: 22px; justify-content: center; align-items: stretch; padding: 14px 14px 10px; }
+.hud-choices.off { visibility: hidden; }
+.move-btn { flex: 1 1 0; max-width: 300px; min-height: 96px; position: relative; }
+.pause-btn { flex: 0 0 auto; min-width: 140px; margin-left: 26px; font-size: clamp(20px, 2.8vmin, 28px); background: #3a3350; }
+.move-star { display: none; font-size: clamp(14px, 1.9vmin, 19px); font-weight: 800; }
+.move-btn.hinted .move-star { display: block; }
+.move-btn.hinted { border-width: 6px; border-style: double; }
+@media (max-width: 720px) {
+  .hud-choices { flex-wrap: wrap; gap: 16px; }
+  .move-btn { flex: 1 1 40%; }
+  .pause-btn { margin-left: 0; flex: 1 1 40%; }
+  .hud-side { min-width: 0; }
+}
+
+/* The scanner's Parked badge sits here, outside the choices. */
+.sumo-status { position: absolute; right: 14px; bottom: 10px; z-index: 5; pointer-events: none; }

@@ -1,0 +1,363 @@
+# Benny's Sumo Stars: design
+
+Short sumo matches, sumo-themed training mini-games, a tournament career, and prize money to spend
+on cosmetics for your wrestler. Cartoony 3D. Built for one or two switches under the Hub's rules
+(`bennyshub/ACCESSIBILITY.md` is the authority; where this file disagrees with it, that file wins).
+
+This file is the source of truth for the game. Update it when a decision changes.
+
+## Status
+
+| Milestone | What | State |
+| --- | --- | --- |
+| M0 | This file; match rules (`js/core`); rule tests and the press-counting bot | **Done 2026-11-22** |
+| M1 | Greybox playable match: menus, settings, pause, exit, both switch modes, both Power settings | **Built 2026-11-22; waiting for Bryan and Ben to play it** |
+| M2 | Character pipeline trial, then the player wrestler and two opponents in final style | Not started |
+| M3 | Tournament loop, money, mini-game frame, Chanko Feast, Smash It | Not started |
+| M4 | Shop, cosmetics, create-your-wrestler; Big Lift, Salt Toss, Stomp Along | Not started |
+| M5 | Full cast, arena art, sound, How to Play, graphics quality, balance | Not started |
+| M6 | Hub registration, pull request, Ari's playtest | Not started |
+| V1 | Japanese voice listening trial | Not started |
+| M7 | Recorded referee, caller, grunts and crowd | Not started |
+
+Not on the Hub yet: no `games.json` entry, no thumbnail. The folder is unlisted until M6.
+
+## Decided (Bryan, 2026-11-22)
+
+- 3D toon look, fixed three-quarter ring-side camera, detailed rigged wrestlers on one shared skeleton.
+- Tournament days (one training mini-game, then one match) plus a Free Play menu with no stakes.
+- One player wrestler now. The save holds a list of wrestlers so a stable can be added later.
+- The default match control has no deadline: pick a move. The timed form is optional and adds a
+  power meter after the pick.
+- Five training mini-games: Chanko Feast, Big Lift, Salt Toss, Stomp Along, Smash It.
+- No rapid pressing anywhere. The Hub's input guard filters fast repeats, so mashing cannot work.
+- Ari playtests once there is a working build; there is no design-review step before that.
+
+## The match
+
+The ring is a line. Position runs from -5 (you are out) to +5 (the opponent is out). Each wrestler
+has 3 Balance. Push the opponent out, or drop their Balance to zero, and you win.
+
+A bout is a run of **exchanges**. In each one:
+
+1. The action stops at the clash and the opponent shows a **tell**, spoken and animated:
+   "Mochi Mountain is leaning in low."
+2. You scan **Push, Throw, Side-step, Pause**. The scan opens on the blank. There is no deadline.
+   After every answer the highlight goes back to the blank, so a double press never answers the
+   next exchange.
+3. The exchange resolves. **Push beats Throw. Throw beats Side-step. Side-step beats Push.**
+
+| Tell | They mean to | The answer |
+| --- | --- | --- |
+| leaning in low; hands up ready to shove | Push | Side-step |
+| reaching for your belt; arms open wide | Throw | Push |
+| shifting their feet; glancing to the side | Side-step | Throw |
+
+What a winning move does:
+
+| Move | Effect |
+| --- | --- |
+| Push | Takes 2 steps of ground (1 if weak, 3 if strong) |
+| Throw | Takes 1 Balance and 1 step |
+| Side-step | Takes 1 Balance and 1 step; from your own half it takes 2 steps, turning the bout round |
+
+- **Same move from both:** a clash. The stronger wrestler usually gains one step. Two side-steps
+  just circle.
+- **Holding firm:** sometimes the loser of the matchup holds, and it becomes a clash instead.
+- **Tired legs:** from exchange 4 every winning move takes one more step, and from exchange 7 two
+  more, so bouts speed up instead of dragging.
+- **Last Stand:** the first time a wrestler would go out, they catch themselves on the edge. If
+  they win the next exchange they escape with 2 extra steps. Each wrestler gets one.
+- **Final exchange:** exchange 8 always ends the bout. Whoever holds more of the ring drives the
+  other out ("Final Drive").
+- The winning technique is announced by a plain name with the sumo word after it (Push Out,
+  *oshidashi*).
+
+### Settings that change the match
+
+| Setting | Values | What changes |
+| --- | --- | --- |
+| **Power** | Automatic (default) / Timed Press | Timed Press adds a power meter after each pick |
+| **Meter Speed** | Very Slow (default) / Slow / Normal | 6 / 4 / 2.5 seconds per pass |
+| **Opponents** | Gentle (default) / Even / Tough | See below |
+
+All three sit in the game-options part of Settings, reachable from the main menu and from Pause.
+
+**Power: Timed Press.** After the pick a marker sweeps along a bar by itself. One press of either
+switch stops it. Green is 40% of the bar, so at Very Slow the marker is in green for 2.4 seconds on
+every pass. The press counts from the moment the switch goes down, and the marker stands still for
+as long as a switch is held, on Pause, in Settings and when the window loses focus. A stop outside
+green makes the move weaker (70% at worst). It never loses the exchange. The meter is the same in
+one-switch and two-switch play.
+
+| Stop | Power |
+| --- | --- |
+| Centre band | 130% |
+| Green | 115% |
+| Just outside green | 85% |
+| Far outside | 70% |
+| Power: Automatic | 100% |
+
+**Opponents.**
+
+| | Gentle | Even | Tough |
+| --- | --- | --- | --- |
+| The tell is true | always | 68% | 62% |
+| The game names a good answer | yes | no | no |
+| Opponent strength | 85% | 100% | 115% |
+| Opponent holds firm when beaten | never | 20% | 22% |
+| You hold firm when beaten | 35% | 15% | 5% |
+
+**No dead ends.** A tournament loss still pays and the tournament carries on. Free Play has a
+**Friendly Match** where you cannot lose: you steady yourself at the edge, keep your last Balance,
+and win the final exchange. An accidental press costs at most one exchange.
+
+### Opponents
+
+Made-up ring names. Each has a habit a player can learn.
+
+| Wrestler | Strength | Habit |
+| --- | --- | --- |
+| Mochi Mountain | 90% | Loves to push |
+| Windy Crane | 95% | Quick on the side-step |
+| Thunder Drum | 100% | Pushes, then throws |
+| Iron Kettle | 110% | Goes for the belt |
+| Grand Tsunami | 120% | The champion; hard to read |
+
+### Press budget
+
+A bout is never more than **8 choices**, and the in-play scan never has more than 4 stops after the
+blank. `tests/bout.test.cjs` enforces both. Measured by the bot over 2,000 bouts per row
+(`node tests/bot.cjs`), with the bot answering the tell every time:
+
+| Opponents | Wins (weakest to strongest opponent) | Choices per bout | Space presses per bout (two switches) |
+| --- | --- | --- | --- |
+| Gentle | 100% | 3.3 to 4.0 | 7 to 8 |
+| Even | 95% to 86% | 5.7 to 6.6 | 12 to 13 |
+| Tough | 86% to 71% | 6.2 to 7.1 | 13 to 14 |
+
+Pressing at random wins 64% to 79% on Gentle, 38% to 56% on Even and 27% to 46% on Tough. On Tough
+about a third of bouts go to the final exchange. These numbers are a starting point; they get
+tuned after people have played M1.
+
+## Training mini-games (M3, M4)
+
+Each has a no-deadline form, which is the default. Where a meter makes sense, Power: Timed Press
+adds it. Each pays money and gives a small boost for that day's match.
+
+| Game | No-deadline form | With Power: Timed Press |
+| --- | --- | --- |
+| Chanko Feast | Push your luck: after each bowl, One More or Stop. Too many gives the hiccups | the same |
+| Big Lift | Pick effort: Steady, Strong, Everything. More effort, more risk of a slip | stop the power meter |
+| Salt Toss | Pick a target from a short list | the aim sweeps by itself; one press throws |
+| Stomp Along | Copy the pattern (Left, Right, Clap), untimed | the same |
+| Smash It | Pick the strike that suits the object (Chop, Palm, Headbutt) | then stop the power meter |
+
+All five share one frame: intro card, rounds, result card, payout.
+
+## Tournament and money (M3, M4)
+
+- A tournament is 5 days. Each day: Today's Training (the offered game, or Pick Another), then a match.
+- Ranks rise with results. Plain names are spoken alongside the sumo terms.
+- Money comes as prize envelopes: wins, losses (smaller), mini-games, finishing a tournament.
+- The shop has categories (Belt, Hair, Headwear, Face, Ceremony Apron, Entrance, Salt) as paged 3x3
+  picture grids. Scanning onto an item shows it on your wrestler. Items you can afford come first;
+  the rest say how much more they need. Prices are simple and nothing is ever lost.
+- Save keys: `sumostars:v1` (progress, with `wrestlers` as a list and `active`) and
+  `sumostars:settings:v1`. Saved as play happens. Reset Progress takes two selects.
+
+## Tone
+
+Celebratory and respectful. Wrestlers are athletes with playful ring names and personalities. No
+jokes about bodies and no caricatured accents. Speech is short, and is spoken on focus, on
+selection and on every outcome.
+
+## Characters (M2)
+
+Every wrestler uses one shared skeleton, so animations, cosmetic attachment points and proportions
+stay consistent across the cast. The base is Sphere Splash's character system (Quaternius base
+characters and animation library, CC0; toon colours painted by bone; ink outline; IK moves over
+clips). Detail is added in two trial steps, compared on one wrestler before the cast is made:
+
+- **A:** sumo proportions sculpted into the base, with generated heads, topknots and accessories
+  attached to bones.
+- **B:** whole generated bodies fitted to the same skeleton by a Blender script.
+
+Either must deform cleanly in push, stomp and fall poses, read clearly at match distance, carry a
+hat and a belt without clipping, and hold 60 fps on a Surface Pro within about 150 draw calls.
+
+Until then wrestlers are greybox figures behind the same `wrestler.js` interface.
+
+### Character build (trial result, 2026-11-22)
+
+Route chosen: a concept image of the wrestler with arms lowered about 40 degrees, a generated mesh, and a
+Blender script that fits the shared skeleton to that body and binds it. Bryan accepted the result: "thick
+arms that rub the trunk of the body are common for this build". The recipe, the scripts and every lesson
+are in `D:\Projects\Assets	oolslender\README.md`; the accepted body is `Assets\sumo-stars\lab\A-04-asym0.0`.
+Not done: head texture (face and hairline), loading it in the game.
+
+### Joint fixes after the first pose sheet (2026-11-23)
+
+Bryan's review of the authored poses found three rig faults, all fixed in the rig script
+(`Assets/tools/blender/README.md` has the detail). Current body: `Assets/sumo-stars/lab/A-07-helpers`.
+
+- **Hip joint** was three-quarters of the way out to the body's edge; now inside the trunk.
+- **Head joint** was in the scalp; now at the neck crease. This also brought the painted face back.
+- **Knee** was too low and caved in when bent deep. Raised, and the skeleton gained **4 helper bones**
+  (`knee_l/r`, `hip_l/r`) that turn half as far as the shin / thigh.
+
+**Game requirement:** `wrestler.js` must set each helper to half its driver's rotation (after the mixer each
+frame, or as extra clip tracks at load). Library clips have no tracks for them.
+
+### Poses and animation (Bryan's review of the references, 2026-11-22)
+
+References are in `Assets\sumo-stars\pose-refs`. Each pose is authored once on the shared skeleton.
+
+| Pose | Reference | Bryan's note |
+| --- | --- | --- |
+| Starting crouch | 01-start-crouch | Good, if it comes with a decent idle and breathing movement |
+| Grapple | 02-grapple-b | Good. Watch for clipping between the two bodies in the game |
+| Push | 03-push | Good. Check how the hands line up against the other body in the game |
+| Throw | 04-throw-d (to confirm) | Real sumo throws grip at or near the belt and topple the opponent with his own momentum |
+| Side-step | 05-side-step-c (to confirm) | Needed more work; the single-figure versions read as walking |
+| Driven back | 06-driven-back | Good. Needs a good animation cycle to sell it |
+| Leg stomp | 07-leg-stomp-b | Good |
+| Fall | 08-fall-b | Good |
+| Win | 09-win | Good |
+
+**Loser ragdoll (Bryan's idea).** The loser tumbles in a silly, physical way as they go down. To try once
+the body is in the game: a simple physics tumble on the skeleton, taking over from the fall pose. It must
+stay funny and harmless, never look like an injury, and settle within a couple of seconds so it does not
+delay the result. Offer it with a setting if it proves too busy for some players.
+
+## Voices (V1, M7)
+
+Device speech first. Later: a recorded referee (*hakkeyoi*, *nokotta nokotta*, *matta nashi*), the
+caller's name chant, effort shouts and crowd calls, made with local models only. No licensed pack of
+these calls exists, so the route is a listening trial with the installed models, then a recorded
+performer if the shouts fall short. Recorded audio gets its own licence file; it is not covered by
+the code's MIT licence. A Japanese speaker checks the call script and pronunciation before release.
+
+## Code layout
+
+| Path | What |
+| --- | --- |
+| `js/core/rng.js` | Seeded random numbers. Rules never call `Math.random` |
+| `js/core/bout.js` | One bout: `create`, `next`, `choose`. State is plain JSON |
+| `js/core/opponents.js` | The cast, their intent and what they show |
+| `js/core/meter.js` | Power meter maths and the freezable clock |
+| `js/core/words.js` | Rule results to short spoken lines |
+| `js/settings.js` | The game's own settings and saved progress |
+| `js/sound.js` | SafeAudio effects; speech helpers over the Hub voice manager |
+| `js/world.js` | three.js ring and greybox wrestlers; shows what the rules decided |
+| `js/input.js` | Switch input: shared choice scan, plus the meter press |
+| `js/ui.js` | Screens, the match bar, settings rows |
+| `js/game.js` | Match flow: intro, choose, meter, resolve, over, paused |
+| `tests/dom-smoke.cjs` | Whole sessions through the real page (needs jsdom) |
+| `tests/bot.cjs` | Plays bouts through the rules and counts presses |
+| `tests/*.test.cjs` | Rule tests |
+
+`js/core` modules load in Node (`require`) and in the page (`window.SUMO.<name>`). They have no
+page, no timers and no unseeded luck, so the same seed always plays the same bout.
+
+`tests/` and this file are not published (the site build leaves out `tests/`, `tools/` and `.md`).
+
+## M1 notes (2026-11-22)
+
+What exists: main menu (Play Match, Friendly Match, How to Play, Settings, Exit Game), opponent
+pick, the match, Pause (Continue, Restart Match, Settings, How to Play, I Need Help, Main Menu, Exit
+Game), result card (Play Again, Pick Opponent, Main Menu). Wrestlers and arena are greybox shapes.
+No tournament, mini-games, money or shop yet.
+
+How each state is classified (ACCESSIBILITY.md section 4):
+
+| State | Kind | Notes |
+| --- | --- | --- |
+| Every menu, the opponent pick, the result card | CHOICE | Opens on the blank; Enter there does nothing |
+| Picking a move | CHOICE | Push, Throw, Side-step, Pause. No deadline. Opens on the blank each exchange |
+| A move playing out | neither | No choices for about 1.5 to 3 seconds; presses do nothing |
+| The power meter (Power: Timed Press) | MECHANIC | Keeps sweeping until either switch is pressed; counts at the press; its release is swallowed |
+
+Pause is a scan stop whenever moves are offered. There is no hold-to-pause and no other hold in
+the game. While the meter sweeps there is no Pause stop: one press stops the meter, and Pause is in
+the scan that follows. Escape also pauses (and freezes the meter) for a helper at the keyboard.
+
+Checked in Chrome through the local preview with real key events, 2026-11-22:
+- Two switches: blank stop both ways, inert Enter on the blank, held Space scanning backwards,
+  a setting change keeping the highlight, Meter Speed joining the scan only when it applies,
+  Back landing on the row it came from, Pause and Continue returning to the same exchange.
+- One switch (Auto Scan, 1 s): a whole bout with Enter alone, including the meter.
+- Timed Press: the meter stops on the press; a release 4 seconds later changes nothing; the meter
+  stands still while paused.
+- Layout at 1280x800 and 760x540.
+- A slow-drawing window (2 frames a second) no longer slows the game: moves finish on real time.
+
+Bryan's first play (2026-11-22): "seems ok for now". Two directions from it, both started in the greybox:
+- **Tells must read from the animation alone**, alongside speech and text. Each tell now has its own
+  shape and its own movement: Push is low with hands up, surging forward; Throw stands tall with arms
+  wide and turning shoulders; Side-step turns half away and steps from foot to foot.
+- **The wrestlers stay in contact.** While the player chooses, the two are locked in a leaning
+  grapple, hands on each other, swaying together as a pair. Proper contact (hands that land on the
+  other body, bellies that press without passing through) is a requirement for the M2 characters:
+  use IK to pin hands to the opponent, as Sphere Splash pins hands to the ball.
+
+Not yet checked: Parking, Space Brake and Wait for Speech settings by hand; Firefox; a tablet;
+running inside the Hub's frame (Exit Game was checked standalone only); real switches. Speech was
+checked by the headless test, not by ear.
+
+Not done yet, on purpose: Hub graphics-quality setting (M5), tutorial video, Hub registration (M6).
+
+## Running the tests
+
+From the repo root:
+
+```
+node --test "bennyshub/apps/games/BENNYSSUMOSTARS/tests/*.test.cjs"
+node bennyshub/apps/games/BENNYSSUMOSTARS/tests/bot.cjs        # the press and win-rate table
+```
+
+Whole sessions through the real page, with the hub's real scanner (two switches, then one switch
+with Timed Press). jsdom is not a hub dependency, so point at an install of jsdom 24 (newer
+versions dropped the loader this harness uses):
+
+```
+JSDOM=<dir>/node_modules/jsdom node bennyshub/apps/games/BENNYSSUMOSTARS/tests/dom-smoke.cjs
+```
+
+To play it: `npm start` in the repo root, then open
+`http://127.0.0.1:4173/bennyshub/apps/games/BENNYSSUMOSTARS/index.html`.
+
+## Open questions
+
+1. Is a fourth move (Brace, to win back Balance) worth a fifth scan stop?
+2. Should two-switch play get a faster optional layout later, with Space and Enter as two direct moves?
+3. Final rank names and the full opponent cast.
+4. Gentle bouts last 3 to 4 choices. Is that too short to feel like a match?
+
+### Contact poses with an opponent (2026-11-23)
+
+- Grapple, push, throw and side-step are now authored against a second wrestler, with hands placed by a reach
+  solve (`Assets/tools/blender/sumo_contacts.py`). Sheets: `Assets/sumo-stars/lab/poses-08/duo-sheet.png` and
+  `pose-sheet.png`. New opponent-side poses: `thrown`, `lunge`. `poses.json` carries where the opponent stands.
+- Stomp re-posed: body tips 50 degrees, hip turns 70 (was 30 / 105), which stops the trunks warping.
+- Limits of this build: arms too short to reach the belt round an opponent or the floor when seated, so grips
+  are on the opponent's sides and the fall has no hand on the floor.
+- Game requirement: for a side-step, the dodging wrestler steps AWAY from the camera (mirror the pose as needed)
+  so the opponent passes in front and stays visible.
+
+### Longer limbs (2026-11-23)
+
+- Bryan: iterate on the model to fix weak poses; keep a solid sumo build and whatever animates properly.
+- Player body is now `Assets/sumo-stars/lab/A-08-limbs` (the A-07 body with arms x1.25/1.3 and legs x1.35/1.5,
+  made by `Assets/tools/blender/reshape.py`; same mesh, face, paint, rig and helper bones). Height 1.91 units.
+- Sheets: `Assets/sumo-stars/lab/poses-09/pose-sheet.png`, `duo-sheet.png`, `views-stomp.png`, `views-crouch.png`.
+- Cast guidance: ask for these proportions in future concepts (or reshape after rigging) so every wrestler can
+  reach an opponent's belt.
+- Still open: fall has no hand on the floor; palms/fingers are not posed; face and belt-edge paint.
+
+### Pose pass on the A-08 body (2026-11-23)
+
+- Fall leans back about 64 degrees and props on both hands; grapple and throw grips tightened; push has palms
+  forward. Current sheets: `Assets/sumo-stars/lab/poses-10/` (pose-sheet, duo-sheet, views-fall).
+- Not fixable by posing: fingers. The finger bones carry no skin weights, so hands stay open mitts until the
+  rig gets finger (or one "fist") weights.
