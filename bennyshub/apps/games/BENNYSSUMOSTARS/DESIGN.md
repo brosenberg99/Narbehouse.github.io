@@ -361,3 +361,25 @@ To play it: `npm start` in the repo root, then open
   forward. Current sheets: `Assets/sumo-stars/lab/poses-10/` (pose-sheet, duo-sheet, views-fall).
 - Not fixable by posing: fingers. The finger bones carry no skin weights, so hands stay open mitts until the
   rig gets finger (or one "fist") weights.
+
+### Hands (2026-11-23)
+
+- Player body is now `Assets/sumo-stars/lab/A-09-hands`: A-08 plus a fist curl. The hands are mittens, so all
+  fingers close as one flap on `middle_01_l/r` and `middle_02_l/r`; the thumb is fixed. Poses carry a fist
+  amount (fists in crouch and win, grips in grapple and throw, flat palms in push). Sheets:
+  `Assets/sumo-stars/lab/poses-11/` (pose-sheet, duo-sheet, hand-sheet).
+- Game note: the baked poses in `poses.json` already include these bone rotations; nothing extra to drive.
+- Surface work (face, hairline, belt edge, real texture instead of vertex paint, toon shading and outline) is a
+  later paint/texture step, not part of rigging.
+- Bryan (2026-11-23): hands do not need articulated fingers, only to move naturally (e.g. bend back flat on the
+  floor when fallen), unless losers are ragdolled later. Wrists are now placed by the pose tool: palms flat on
+  the floor in the fall, palms forward in the push. Sheets: `Assets/sumo-stars/lab/poses-12/`.
+- Wrist joint fix (2026-11-23, Bryan spotted it): elbow and wrist were on a straight shoulder-to-fingertip
+  line, which put the wrist at the skin under a drooping hand. Both joints are now centred in the arm and the
+  wrist sits where the arm narrows. Player body: `Assets/sumo-stars/lab/A-10-wrists`; sheets
+  `Assets/sumo-stars/lab/poses-13/` (pose-sheet, duo-sheet, hand-sheet, views-fall/push/crouch/win/stomp).
+- Victory pose (Bryan, 2026-11-23): fists turned so the curled fingers face the front, as in the reference.
+  Current sheets: `Assets/sumo-stars/lab/poses-14/`.
+- Victory fists, second pass: the first version twisted the whole 91 degrees at the wrist and wrung it. Twist
+  is now shared, 60% forearm and 40% wrist. Current sheets: `Assets/sumo-stars/lab/poses-15/`.
+  Game note for later hand animation: never spin a hand at the wrist alone; put most of a twist on the forearm.
