@@ -383,3 +383,52 @@ To play it: `npm start` in the repo root, then open
 - Victory fists, second pass: the first version twisted the whole 91 degrees at the wrist and wrung it. Twist
   is now shared, 60% forearm and 40% wrist. Current sheets: `Assets/sumo-stars/lab/poses-15/`.
   Game note for later hand animation: never spin a hand at the wrist alone; put most of a twist on the forearm.
+- Pose pass 3 (2026-11-23): push palms reach the chest; throw hand reaches the belt knot; stomp leg higher
+  (body tips 54, hip 82); side-step re-staged as the moment after the dodge (the wrestler has swung round and
+  shoves the back of the opponent who charged past), which reads from ring-side with both bodies visible.
+  Current sheets: `Assets/sumo-stars/lab/poses-16/`.
+
+### Contact without clipping (2026-11-23)
+
+Decision: body-to-body clipping is solved when the poses are authored, not in the game.
+- Every contact pose is a PAIR: the wrestler's pose, the opponent's pose, and where the opponent stands and
+  faces (`poses.json` -> `duos`). The pose tool measures how far one body is inside the other and each pair is
+  tuned until nothing is deeper than about 4 cm. Sheets and the report: `Assets/sumo-stars/lab/poses-17/`.
+- The game moves the two wrestlers to the pair's spacing as the contact pose blends in (a short slide, hidden
+  in the clash), then plays both poses. No collision solving at run time, so the authored positions hold.
+- This relies on the cast sharing one skeleton and similar proportions. A noticeably bigger or smaller opponent
+  needs the spacing scaled by its girth, and its pairs re-checked with the same tool.
+- Between contact poses (walking in, being driven back) the wrestlers are kept at least one body depth apart by
+  the ring-position logic, so bodies only meet inside authored pairs.
+- Grapple is now one arm over, one under, heads offset; throw has the opponent passing the thrower's side.
+  Throw and side-step both put one body nearer the camera: stage them so the opponent is on the far side or
+  mirror as needed.
+- Arms bending like tentacles (Bryan, 2026-11-23): the elbow blend had grown to 35 cm on a 23 cm forearm.
+  Re-cut to a 15 cm band; hand twist capped at 75 degrees. Player body: `Assets/sumo-stars/lab/A-11-elbows`;
+  sheets and overlap report: `Assets/sumo-stars/lab/poses-18/`.
+- Arm skin creasing (Bryan, 2026-11-23): elbows and wrists now have half-turn helper bones like the knees.
+  Player body: `Assets/sumo-stars/lab/A-12-skin`; sheets `Assets/sumo-stars/lab/poses-19/`.
+  **Game requirement, updated:** eight helper bones must be set to half their driver's rotation whenever a
+  library clip is playing: `knee_*` (calf), `hip_*` (thigh), `elbow_*` (lowerarm), `wrist_*` (hand).
+  The baked poses in `poses.json` already contain them.
+- Shoulder flattening "like tin foil" in the grapple (Bryan, 2026-11-23): the upper arm swings 115 to 135
+  degrees in the contact poses, through one blend. Added a half-turn shoulder helper. Player body:
+  `Assets/sumo-stars/lab/A-13-shoulders`; sheets `Assets/sumo-stars/lab/poses-20/` (arms-close.png).
+  **Game requirement, updated again:** TEN helper bones at half their driver: `knee_*` (calf), `hip_*` (thigh),
+  `elbow_*` (lowerarm), `wrist_*` (hand), `shoulder_*` (upperarm).
+
+### Second concept (2026-11-23)
+
+Bryan: little urgency, get the quality up; take what was learned and try a new concept.
+- New concept prompt with the lessons built in (long limbs, straight mitten hands, clear gaps, short trunks,
+  green backdrop): `Assets/sumo-stars/concepts/v2/` (prompt file and candidate sheets).
+- Trial body V-02 (`Assets/sumo-stars/lab/v2/V-02h`): twice the mesh detail, limbs long enough without
+  stretching, same joint and helper-bone pipeline. Comparison: `Assets/sumo-stars/lab/v2/rest-compare.png`.
+- Awaiting Bryan's choice of concept before paint and before re-tuning the contact poses for the new body.
+- Bryan chose the five-heads concept (`player-v2d-s1-hands.png`). Player body is now
+  `Assets/sumo-stars/lab/v2/V-02p`: new mesh (30,000 vertices), same skeleton and ten helper bones, and a baked
+  2048 TEXTURE in place of vertex paint (face features, hairline, trunks edge are sharp). The GLB carries the
+  texture. Sheets: `Assets/sumo-stars/lab/v2/poses-02/` (pose-sheet, duo-sheet, contact-close, paint-sheet).
+- Contact spots are now named places found on the loaded body, so the pose tables carry to the rest of the cast.
+- Open on this body: hard seam at the outer hip in deep bends; fingers are still fused; stomp and fall poses
+  were tuned for the first body's limits and could now go further.
