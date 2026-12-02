@@ -2,6 +2,140 @@
 
 Detailed implementation and verification records for Benny’s Hub and the NARBE House website. This file was formerly SCAN-UPGRADE-CHANGES.md; its scope now covers all development. Historical entries retain the names and status recorded at the time. Start with [the documentation index](../README.md) for maintained guidance.
 
+## 2026-11-30 — Robot Baseball on Benny's Hub and the home page
+
+Scope: publish the PC Hub game Robot Baseball (`ROBOTBASEBALL`, catalog id `robotbaseball`) to the web Hub, the NARBE House home page and SwitchedGames, at the owner's request. A 3D robot rebuild of Benny's Baseball, built the way Robot Football rebuilt Benny's Football: the same rules, nine teams, odds and season (leaned the player's way on Rookie), Pick a Swing or Hold to Charge at the plate, five pitch locations by badge, throws chosen while time freezes, and the benches clearing on the third hit batter (a robot brawl; with reduced motion the robots only shout). About 4 MB, so it lives in this repo like Robot Football; three.js is bundled with its MIT licence header.
+
+The game folder is a mirror of the PC copy. `index.html` is the only differing file: no `electron-bridge.js`, and `?v=2026.11.30.1` on the game's own stylesheet and scripts (the PC page already carries `usage-analytics.js` and the two favicons). The Hub card title is "Robot Baseball", as this site titles Robot Football.
+
+Changed files (Electron port: **NO**; the game was built in the PC Hub first and already exists there):
+- new `bennyshub/apps/games/ROBOTBASEBALL/` (57 files).
+- new `bennyshub/images/games/robotbaseball.png` (the catalog picture: your hit from the batting camera as the bat meets the ball, rendered on the CPU by the game's `tools/node-preview.cjs`).
+- `bennyshub/apps/games/games.json` — new entry after Robot Football, genres Sports and Action (40 games).
+- `index.html` — NARBE House home-page card, first in Games & Tools (image `?v=56552c38517b`).
+- `bennyshub/ACCESSIBILITY.md` — per-game row and scannable-pause row (the PC guide's, word for word); the §8 catalog count now reads 40.
+- `docs/development/GRAPHICS-QUALITY.md` — Low profile row.
+- `bennyshub/offline-manifest.json` — regenerated (the game's files, the picture and games.json's new revision).
+- this record.
+- SwitchedGames (its own repository): the first card and Details/search entry (category Sports, `added` 2026-11-30), and the count of 40 games; see its CHANGELOG. It links this site's game page and picture, so this site goes live first.
+
+Verification (Node only; no browser was launched on the development PC): the game's own jsdom test, run from this copy so it loads this site's page and shared Hub files, plays 30 plays by Space and Enter with Pick a Swing and 30 with Hold to Charge; the game's unit suites (19 tests), its motion, clipping, batting-view and brawl checks pass on the PC copy; this repo's Node-only test files, the build and `check:pages` pass. Not yet seen in a real browser.
+
+## 2026-11-28 (late) — NARBE Foundation and NARBE House: who does what
+
+Scope: the owner's pass making the roles clear on every site. NARBE Foundation runs the free switch kit program, keeps a resource list, hosts a Discord community for ideas and collaboration, and puts some resources toward the shared infrastructure that keeps SwitchedGames and Benny's Hub free and open source (AI tools for open-source game development, hosting, shared website assets). Paid partnerships and sponsorships, and tips, are NARBE House's (NARBE LLC) only; nothing may read as Foundation money going to NARBE House. This site already sent partnership inquiries to narbehouse.com.
+
+Changed files:
+- `bennyshub/shared/tutorial-modal.js` — the tip pop-up said the Foundation "helps by providing funding for tools and hosting", just above NARBE House's tip links; it now says the Foundation is a separate nonprofit that puts some resources toward the shared infrastructure that keeps the hub free and open source, and that tips go to NARBE House, not the Foundation, and are not charitable donations. Electron port: **YES**, same text in Ben's PC Hub (owner: "make sure that's clear where ever").
+- `the-dream.html` — the NARBE House + NARBE Foundation callout said "Your support helps cover costs" beside "Support the Foundation"; it now says donations to the Foundation go to the shared infrastructure and its switch kit program.
+- `index.html` — the Sphere Splash credit on the home page card, "working in collaboration with NARBE House" (NARBE LLC is for legal text).
+- this record.
+
+## 2026-11-28 (night) — One description per game: Hub and SwitchedGames
+
+Scope: the owner asked for a check of SwitchedGames for inconsistencies and chose one short description per game everywhere. SwitchedGames' cards now use Benny's Hub's descriptions (its own repository; see its CHANGELOG). The ten Hub descriptions not rewritten earlier today were tidied the same way, leaving out other companies' product names: Benny Says ("simon says style"), Benny's Show n Sound ("See 'n Say"), Benny's Baseball (also the typo "simluation"), Trivia Master, Mega Slot, Connect Four, Dice, Chess and Checkers, Word Jumble, Tic Tac Toe.
+
+Changed files (Electron port: **YES**, same pass, owner's request; the PC Hub's games.json was backed up and only its description strings changed):
+- `bennyshub/apps/games/games.json` — the ten descriptions and the typo.
+- `bennyshub/offline-manifest.json` — games.json's new revision.
+- this record.
+
+Verification: `node --test tests/*.test.cjs` 449/449 (catalog descriptions 1 to 120 characters on both copies), `node scripts/build.cjs`, `node scripts/check-pages.cjs` (no issues).
+
+## 2026-11-28 (evening) — NARBE Color Splash: tile names, a real pumpkin, fewer settings
+
+Scope: the owner's play-test notes on the published game (its own repo, NARBEHOUSE/color-splash). All changes were made in Ben's PC Hub first and copied with `node scripts/copy-big-game.cjs color-splash --write` (12 files, cache tags `?v=2026.11.28.3`).
+- Bookshelf, book and page tiles: the names were cut off at the bottom. `.ncs-tile-name` has `overflow: hidden` for its ellipsis, which drops a flex item's "never smaller than its text" floor, so in a short row it shrank with the picture. The name and the count are now `flex: none`; only the picture gives up height.
+- Animations: `@keyframes ncs-twinkle` and `ncs-shine` were each defined twice, and the later copy replaced the first everywhere: the finish's star and sparkle particles used the objects' glow, and a finished book's shelf tile pulsed in size instead of shimmering. The object versions are now `ncs-act-twinkle` and `ncs-act-shine`; a duplicate `ncs-spin` was removed.
+- Big Pumpkin was a round ball split by one S-curve (it read as a peach). Its line art was redrawn from the same outline, stem, leaves and vine: the S-curve was erased and four ribs drawn, giving five sections that are all orange (one press), a little darker toward the sides. Still 6 presses; nothing moves at the finish.
+- Removed settings: Surprise Fills (a random press painted a rainbow or sparkles, e.g. on bread crust; old saved pictures that have them still draw), and Voice Speed and Voice Volume (no other game has them; speech now follows the Hub's voice settings like every game).
+- `bennyshub/ACCESSIBILITY.md` — the Color Splash row says so. Electron port: **YES**, same pass (the PC copy is the source).
+
+Verification (Node only): the game's unit suites 25/25; its jsdom suites on both copies (the website copy with this site's shared files): two switches, Auto Scan, mouse and touch, Page Maker; new checks that tile names cannot shrink, that no `@keyframes` name is defined twice (both fail on the old stylesheet), that the three removed settings stay gone and that a finished page holds only real colors. The pumpkin was reviewed as rendered pictures in all three palettes and Simple High Contrast; not yet seen in a browser.
+
+## 2026-11-28 (later) — Shorter Hub card descriptions: 120 characters at most
+
+Scope: the owner said the Hub cards were too wordy: descriptions ranged from 62 to 682 characters, and the long ones made the cards grow out of the grid, worst at the larger text sizes. The card also speaks its description with the title when the scan reaches it, so long text slowed scanning too. Every game description over 120 characters was rewritten to 120 or fewer (30 games, now 81 to 120). The same text is used in Ben's PC Hub and on the website: the five games whose wording differed between the two copies (Animal Friends, NARBE Racer, Fish Mystery, Ballista, Bowling) were checked to be the same games, and Robot Football has one text under both catalog ids. Credits stay, shortened: Sphere Splash "By Bryan R. with NARBE", Robot Pickleball "With SCSU and Lily Flack", Chasing Rainbows "Inclusive Imagination®’s weather card game". Bowling's PC description lost a typo ("Choose your a ball style"). Tools were already at 112 or fewer and are unchanged.
+
+Changed files (Electron port: **YES**, same pass, owner's request "on both PC and web"; the PC Hub's `bennyshub/apps/games/games.json` was backed up first and only its description strings changed, with the file's line endings and layout kept):
+- `bennyshub/apps/games/games.json` — 29 descriptions (30 games; Robot Football is one entry here).
+- new `tests/catalog-descriptions.test.cjs` — every games.json and tools.json description is 1 to 120 characters; the PC Hub has the same test. Checked to fail on the old catalog.
+- `bennyshub/ACCESSIBILITY.md` (§8) and the PC Hub's `ACCESSIBILITY.md` — the 120-character rule and why; details belong in a game's own Help and README.
+- `developer-guide.html` — the release checklist's games.json item includes the limit.
+- `bennyshub/offline-manifest.json` — games.json's new revision.
+- this record.
+
+## 2026-11-28 — Publish NARBE Color Splash (its own repo)
+
+Scope: publish the new PC Hub game NARBE Color Splash (`NARBECOLORSPLASH`, catalog id `narbecolorsplash`) to the web Hub, the NARBE House home page and SwitchedGames, at the owner's request, from its own GitHub Pages repo (NARBEHOUSE/color-splash, https://narbehouse.github.io/color-splash/, local checkout `F:\PROJECT FILES\WEBSITES\GAMES\color-splash`) so this repo does not grow. A switch-accessible coloring game: 8 books, 96 pages, Color / Palette / Paint play modes, Surprise Me, Simple High Contrast and a Page Maker. The website copy is the files the game loads (index.html, editor.html, sw.js, css/, js/, library/: 412 files, about 7 MB); the PC folder's art-source/ (about 125 MB of line art and labels that build library/), tools/ and tests/ stay on the PC.
+
+Web differences from the PC copy, made by `node scripts/copy-big-game.cjs color-splash --write`: shared hub files at absolute `/bennyshub/...` addresses, the standalone exit to `/bennyshub/index.html`, `usage-analytics.js` first in index.html's head, the two favicons on index.html and editor.html, no `electron-bridge.js`, and `?v=` release queries on the game's own CSS and scripts. The game's `sw.js` (network first, books kept after one visit) is scoped to /color-splash/.
+
+Changed files (all Electron port: **NO**; the game was built in the PC Hub first and already exists there):
+- `scripts/big-games.cjs` — `color-splash` entry (source NARBECOLORSPLASH; art-source/, tools/ and tests/ excluded; cache tags on).
+- `scripts/copy-big-game.cjs` — favicons now go on every published page of a big game (an editor page too), not only index.html; analytics and cache tags stay on index.html only.
+- new `bennyshub/images/games/narbecolorsplash.png` (1280x720 catalog picture: the play screen, Coral Reef 10 of 16, rendered from the game's own page data and CSS numbers by the PC copy's `tools/hub-shot.cjs`).
+- `bennyshub/apps/games/games.json` — new entry after NARBE Space Explorer, `"path": "/color-splash/"`, `"onlineOnly": true`, genres Interactive and Educational (39 games).
+- `index.html` — NARBE House home-page card, first in Games & Tools (image `?v=bbd12f972299`).
+- `bennyshub/ACCESSIBILITY.md` — per-game row and scannable-pause row; the §8 catalog count now reads 39.
+- `bennyshub/offline-manifest.json` — regenerated (games.json's new revision and the picture; the game itself is online only, like the other own-repo games).
+- this record.
+- SwitchedGames (its own repository): the first card and Details/search entry (category Cause & Effect, in Game editors for the Page Maker, `added` 2026-11-28) and the count of 39 games; see its CHANGELOG. It links https://narbehouse.github.io/color-splash/ and this site's picture, so the game repo and this site go live first.
+
+Verification (Node only; no browser was launched on the development PC): the PC copy's jsdom suites run against the website copy and this site's shared hub files, as GitHub Pages serves them: two switches (58 choices, 173 scan lists, largest 7), one switch with Auto Scan, mouse and touch (20 clicks, each straight into its option), and the Page Maker (draw, paint, save, then color the saved page in 3 presses). The PC copy's unit suites pass.
+
+## 2026-11-23 (follow-up) — NARBE Space Explorer: Field Guide pictures follow the graphics setting
+
+Scope: the owner asked whether the game runs on low graphics quality like the other three.js games. It does (the Hub's shared NarbeGraphics setting, also Settings > Graphics; planets, Fly Low, creatures, plants, cities, comets and whales all have Low budgets), but the Field Guide's portrait renderer ignored it. `index.html` cache tags `?v=2026.11.23.3`; `js/stage.js` — the portrait renderer now takes `quality.rendererOptions()` (no antialiasing on Low) like the main and scanner renderers. Electron port **YES** (same file copied to Ben's PC Hub). `bennyshub/offline-manifest.json` — the stage.js entry. `docs/history/DEVELOPMENT-HISTORY.md` — this record, Electron port **NO**.
+
+Verification: headless Chrome with Graphics switched to Low through the game's setting: orbit, scan (model shows), Fly Low (about 41 fps on SwiftShader, CPU only), Field Guide portraits; no errors. Not yet tried on a real low-end machine.
+
+## 2026-11-23 (later) — NARBE Space Explorer: Field Guide, rare sights, living worlds, rare grand civilisations, new planet art; PC Hub games use local fonts
+
+Scope: the owner asked to "do it all, make it good": the replayability ideas (a collection book and rare finds), better planet art, and Ben's IP kept private on his PC (fonts loaded from Google). Then: "more details in the worlds, continents and different oceans and for advanced civilizations (rare) would be cities and technology and a ton of different animals and plants to identify". While testing the owner found scanned species and a black hole showing no picture ("this can't happen. fix for anything that should show up") and the Find Another Galaxy icon falling off its button; both fixed. Built by the main session with three parallel helpers (planets, Fly Low life, civilisations), each owning its own files.
+
+Changed files (web `bennyshub/apps/games/NARBESPACEEXPLORER/`; Electron port **YES**, same pass, owner's request, PC originals backed up to `Website Backups/PC-SpaceExplorer-before-replay-planets-20261123/`):
+- `js/fieldguide.js` (new) — the Field Guide: every kind of world (9), landscape (32), star (8), animal and plant (from `NSE.Creatures.KINDS` / `NSE.Flora.KINDS`: 33 and 35), civilisation style and technology (14) and rare sight (10); finds remember where (Visit Again) and a look; species counted; localStorage `nse-guide-v1`; cleared by Reset Logbook.
+- `js/sights.js` (new) — rare sights in space: a comet (icy nucleus, coma, blue ion tail and curved dust tail away from the star) and a pod of star whales that swim alongside a while after arriving, singing.
+- `js/flora.js` (new) — 35 kinds of plant: specs, names, words, models shared by the scanner and Fly Low; `KINDS`, `example()`; kelp is a little forest of stalks with ribbon blades and floats up close (a lighter two-stalk version in Fly Low's chunks, which keep a triangle limit).
+- `js/universe.js` — `enrich()` on separate random streams (names, places and first species unchanged): 4–8 animal kinds per living planet, more worlds with life, `w.flora`, rare world sights (`rare`, `rings2`, `glowSea`, `aurora`, moon rings, `rainbowSky`, `goldSeed`, `giantSeed`), comets and whale pods per system; civilisations rare (`CIV_RATE`, about 1 system in 8–10) with `civ.style`, `civ.tech`, `civ.cities`; `civWords`, `RARE_NAMES`; `plants()` follows `w.flora`.
+- `js/main.js` — Field Guide finds on entering a system, arriving in orbit, scanning and Fly Low sightings, with callouts, chimes and words in the arrival/scanner lines; scanner lists the rare animal first and then plants; black holes, binary pairs and nebula stars get scanner pictures; rare worlds named in the prompt.
+- `js/ui.js`, `css/style.css` — Logbook > Field Guide screens (sections, pages of finds with silhouettes and hints, a find with Visit Again), Explore System "Rare!" tag, help line, Reset Logbook also clears the guide; long prompt labels wrap (Find Another Galaxy's icon stayed outside its button).
+- `js/stage.js` — scanner viewer: plants (they were blank: the viewer animated them with the planet branch's sun position, giving NaN), black hole, binary, nebula star; plants framed by their own box; failures logged, never a silent blank; `portrait()` for Field Guide pictures; orbit framing includes an orbital ring.
+- `js/planets.js` — new planet art: continents, mountains, rivers, biomes, ocean shelves, atolls, sea ice, per-type looks, cloud cyclones, banded gas giants, thin day-side atmosphere, ringlets with planet shadow, normal map and sea glint, civ worlds' cities, roads and fields, coast-tracing night lights; rare sights drawn (rainbow giants, double rings, glowing seas, auroras, ringed moons).
+- `js/creatures.js` — sea creatures (fish, dolphin, whale, turtle, sea noodle) from a separate stream, distinct kinds per world, golden and giant forms, a cheap herd-copy detail, `KINDS`, `example()`.
+- `js/surface.js` — Fly Low herds, flocks and schools, plants by habitat, ground cover, coasts with shallows and foam, rainbow sky, rare creatures placed early, `flora()`/`nearestPlant()`/`seen()`; civilisation sections: a city per style, maglev, drones, sky ships, beacons, solar and patchwork farms, elevator tether and ring arc in the sky.
+- `js/space.js` — civ orbitals: an orbital ring and space elevator turning with the planet, four station kinds, shuttles; greeters in each style's shape; THREE only used after init (it once stopped the game loading).
+- `js/sound.js` — 'find', 'rare' and 'whale' sounds.
+- `tests/fieldguide.test.cjs`, `tests/flora.test.cjs` (new); `tests/creatures.test.cjs`, `tests/surface.test.cjs`, `tests/dom-smoke.cjs` (Field Guide by switches) extended; `README.md`.
+- Web only: `index.html` (new scripts, cache tags `?v=2026.11.23.2`); `bennyshub/offline-manifest.json` — only Space Explorer entries changed (other entries kept from HEAD; `sound.js` hashed from its committed LF bytes, the working copy being CRLF).
+- `docs/history/DEVELOPMENT-HISTORY.md` — this record. Electron port **NO**.
+
+Ben's PC Hub only (Electron, owner's request: "bens ip should be private for his offline version on his PC", then "as long as it doesn't break anything"): Space Explorer, Basketball Shooter, Build n Bash, Build n Ride, Glow Pop, Loops, Magic Button, Pet Pals, Switch Songs and Switch Stories loaded their fonts from Google Fonts; each `index.html` now loads the same local stylesheet as its web copy (`shared/offline-vendor/fonts/baloo2.css`, `atkinson.css`, `atkinson-jersey.css`, `basketball.css`, copied to the PC with their font files and OFL licences in `shared/offline-vendor/licenses/`). Pages backed up to `Website Backups/PC-game-fonts-before-local-20261123/` (Space Explorer's in the backup above); Build n Ride's CRLF kept. The PC Basketball Shooter also loaded three.js r128, cannon.js 0.6.2 and OBJLoader from cdnjs/unpkg (so it needed the internet to start); with the owner's go-ahead ("whatever you think is best") it now loads the web copy's local files (`shared/offline-vendor/three-r128.min.js`, `cannon-0.6.2.min.js`, `OBJLoader-r128.js`, sha256 matching `SOURCES.json`, licences copied); checked offline: same r128/physics/loader, same menu and a 1 Player Shootout starts, no errors, no outside requests (page before this step kept as `index.after-fonts-before-libs.html` in the fonts backup).
+
+Verification: web and PC copies: `node tests/fieldguide.test.cjs` 13,887; `flora.test.cjs` 105,262; `creatures.test.cjs` 39,992; `surface.test.cjs` 1,951; `flight.test.cjs` 147,280/147,280; web `sound.test.cjs` 374/374 and `dom-smoke.cjs` all sessions (two switches including the Field Guide, Auto Scan). Headless Chrome (SwiftShader): every scanner entry on 15 worlds, every star kind, a bare world, a moon and Fly Low scans shows a picture (55/55 and 99 entries); the galaxy card's icons sit inside their buttons at 1024–1920 wide; comet, whales, Field Guide pages, planets of every type, civ worlds day and night, every city style, Fly Low on each world type. PC fonts: each game page's fonts load from the local files with every outside request blocked; no new page errors (Basketball's errors come from its blocked CDN libraries, as before). PC copy identical to web except its platform lines. Not yet tried on a real GPU, real switches or speakers.
+
+## 2026-11-23 — NARBE Space Explorer: orbit framing, light cockpit, Chase default, Fly Low and Fly In transitions, new creatures and aliens
+
+Scope: the owner asked to improve Space Explorer on the web Hub and Ben's PC Hub: the cockpit blocked the planet being orbited and vanished in Fly Low; in Chase the buttons covered the planet; the fly-in/fly-out animations looked broken ("I see stars go by"); Chase should be the default view; the creatures looked "very very silly" and the aliens needed much more variety. Checked with headless Chrome (SwiftShader) screenshots of the real game: orbit in every view on planets, gas giants, ringed giants and moons, the Fly Low dive and climb frame by frame, the galaxy Fly In, and creature/alien contact sheets, before and after.
+
+Changed files (web `bennyshub/apps/games/NARBESPACEEXPLORER/`; Electron port **YES**, done in the same pass at the owner's request, PC originals backed up to `Website Backups/PC-SpaceExplorer-before-views-creatures-20261123/`):
+- `js/stage.js` — orbit framing that keeps the world whole above the button bar (Chase looks down past the ship from behind and above; Cockpit tips the nose at the world; ship drawn up to 1.7x beside big or ringed giants; camera kept back beside small moons); the dive/climb path (nose level at the orbit, tipping down then levelling over the cloud tops; nose up on the climb; the camera keeps the world's edge in view); no speed lines in the dive; glides that follow the ship aim between the two poses' aim points (the ship no longer swings out of the picture); the hull no longer shows when a glide starts in the pilot's seat; Fly Low's descent handed to the surface; the Chase flying camera a little further back; floating creatures sit lower in the scanner window.
+- `js/surface.js` — `setIntro(k, rate)`: the ship dives out of the sky through the cloud layer and levels out (and climbs nose up on the way back) with the camera riding along, replacing the old camera-only drop that lost the ship.
+- `js/space.js` — `setDust` and `setOrbitLines`: dust and the faint orbit lines fade out in orbit and in the dive (the ship sits on its planet's own orbit line, which cut straight up the picture).
+- `js/main.js` — climb-out timeline (2.4 s nose-up climb, fade, then the space climb); the galaxy Fly In is 4.2 s and comes out like a warp arrival instead of a cut; View marks `viewChosen`.
+- `js/galaxyview.js` — Fly In turns to the arm first, then speeds into it; no aim jump when it starts.
+- `js/settings.js` — Chase is the default view; saved settings move to Chase unless View was picked by hand.
+- `js/ui.js`, `css/style.css` — a light cockpit canopy (thin top rim, two slim corner struts, a low console only behind the button bar, a faint glass tint) replaces the heavy frame and dashboard; shown in Fly Low and on the way down and up; hidden over the galaxy seen from outside.
+- `js/ship.js` — a little emissive glow so the ship reads when lit from behind.
+- `js/creatures.js` — rebuilt creatures: 8 body plans / 28 animal types (grazers, runners, crawlers, hoppers, crabs, octopuses, jellyfish, rays, snails, beetles, birds, moths, bats and more), eyes set in the head with lids and irises, world-type colour harmony with a brightness contrast against the ground, soft painted patterns, jointed walk cycles; about 19 draw calls each, triangle caps per graphics level; people are upright waving figures with outfits and headgear (`peopleLook`), always in clearly non-human skin colours.
+- `js/aliens.js` — call faces built from `peopleLook` (7 head shapes, markings, ears, antennae, crests, noses, clothes, headgear), 4 call backgrounds, per-mood expressions; same four moods, talk and blink.
+- `tests/creatures.test.cjs` (new body plans, people, call faces), `tests/dom-smoke.cjs` (View now cycles Wide, Cockpit, Chase), `README.md`.
+- Web only: `index.html` cache tags `?v=2026.11.23.1`; `bennyshub/offline-manifest.json` — only the Space Explorer entries changed (a plain regeneration here also rewrote seven Robot Football hashes from CRLF working-copy bytes, so those were kept from HEAD).
+- `docs/history/DEVELOPMENT-HISTORY.md` — this record. Electron port **NO**.
+
+Verification (both copies): `node tests/flight.test.cjs` 147,280/147,280; `node tests/creatures.test.cjs` 39,539; `node tests/surface.test.cjs` 1,322; web `node tests/sound.test.cjs` 360/360 and `tests/dom-smoke.cjs` all sessions (two switches, Auto Scan). PC copy identical to the web copy except its platform lines in `index.html`. Not yet tried on a real GPU, real switches or speakers.
+
 ## 2026-11-21 — Robot Football: "Skill issue" line removed; listings mention the commentary
 
 Scope: the owner asked to remove CAL's field-goal-miss line "Kick missed. Goalpost variance nominal. Skill issue." (`cal_fgmiss_2`): `fieldGoalMiss` plays only on the player's own missed kick, and the broadcast's rule is never to poke fun at a missed play. The family keeps five lines. The owner also asked for the commentary to be named in the game's listings. The PC Hub already had the broadcast (installed and tested by the owner on 2026-11-20; its engine, script and 645 clips were byte-identical to this copy), so the removal and its listing line were applied there too at the owner's direction.
@@ -4992,3 +5126,211 @@ User request: pull the merged `bens-food-court` (voice pass, PR #1) into `F:\PRO
 - `docs/history/DEVELOPMENT-HISTORY.md`: this record. Electron port **NO**.
 
 Verification: register touchability sampled at 17 window sizes x 3 text sizes in Edge headless: 8 blocked before, none after; a video of the hand-off with picture loads slowed to 500 ms showed the last customer on screen under the new customer's bubble before the fix and an empty counter then the new customer after. Food court `node --test`: 323/323. `tests/dom-play.cjs` on the PC copy: 37 runs ok (the full suite was cut off by a time limit; the counter, Little Lulu and eight-customer runs were included). The PC Hub page lists the tile with its picture; the PC game page loads its shared scripts with no errors. Website `npm test` 438/438. Not run inside Electron itself.
+
+### 2026-11-22 — Switch Stories: four new books from the PC Hub
+
+Scope: copy Nancy's new Switch Stories books and player updates from Ben's PC Hub to the website copy (its own Pages repo, `F:\PROJECT FILES\WEBSITES\GAMES\switch-stories`), as requested. Electron port: **NO** for every file below; the PC Hub was only read (`scripts/copy-big-game.cjs`), not launched or modified.
+
+New books: Little Ant's Big Plan (Book Dash / Let's Read, CC BY 4.0), Real Heroes, Little Fox and Cat and Dog Tea (Let's Read, CC BY-NC 4.0), about 52 MB of WebP artwork together, which takes the website copy to about 170 MB of its own 1 GB. Player updates from the PC: Speak Story Prompts and Quick Page Turn settings, spoken passages continuing on the same picture, a 9-book scrolling library grid with Sort (Newest, Alphabetical, Recently Read, Most Read), automatic Animations / No animations tags, title-then-description library speech, walk/rumble/sequenced/close-up illustration motions and grouped high-contrast scenes.
+
+Switch Stories repo (`GAMES/switch-stories`):
+- `stories/{little-ants-big-plan,real-heroes,little-fox,cat-and-dog-tea}/`: `story.js`, `CREDITS.md` and the artwork the game loads (170 files).
+- `index.html`, `IMAGE-DESCRIPTIONS.html`, `css/style.css`, `js/{config,illustration,input,library,reading-history,sound,story,ui}.js`, `stories/list.js`: the PC versions with the usual website-only edits; cache tag `?v=2026.11.22.2`.
+- `js/sound.js` (second copy, same day): Nancy's pronunciation fixes, used for menus and story narration alike. "Max" is spoken as "Macks" so voices do not expand "Max." to "maximum" (Real Heroes), and "just learned" is spoken with one syllable.
+- `CREDITS.md` (website-owned): attribution lines for the four new books.
+- `tests/`: the eight PC Node tests that cover game behaviour, re-pointed at the repo root (`continuous-reading`, `library-speech` and `story-prompts` are new; `descriptions` and `reading-history` follow the new reading flow). The per-book and illustration-sequence PC tests are not copied; they check production records that stay on the PC.
+- Not copied: the per-book `ARTWORK.json` and `CHARACTERS.json` (image-generation prompts and art-continuity notes the game never loads).
+
+Main repo:
+- `scripts/big-games.cjs`: excludes `stories/*/ARTWORK.json` and `stories/*/CHARACTERS.json` from future copies.
+- `scripts/check-nancy-games.cjs`: serves `/switch-stories/` from `GAMES/switch-stories` (the check had 404'd since the 2026-11-11 move), waits for every book in `NSS.STORY_LIST` rather than exactly four, and checks the scrolling library as the PC grid test does: fits horizontally, and scanning brings every choice fully into view.
+- `docs/history/DEVELOPMENT-HISTORY.md`: this record.
+
+The Switch Stories catalog description and screenshot are unchanged on both builds, so games.json, the home page card and SwitchedGames need no edits.
+
+Verification: copy preview afterwards reports all 500 copied files identical to the PC. Switch Stories Node tests 8/8 (512 continuous-reading flows over all 8 books; 508 normal and 508 quick description flows). `node scripts/check-nancy-games.cjs` passes headless, including the Hub iframe and exit; the library requests 14 images (covers only). A headless pass opened each new book in both looks: 163 images loaded, no 404s, no page errors. Not run inside Electron or on a physical device.
+
+### 2026-11-22 — Robot Football: Bryan's reactions fix (PR #6) ported to the PC Hub
+
+Scope: the owner merged PR #6 (e1d1141, "commentary reactions are heard again") on GitHub and asked for Ben's PC Hub copy to match. Electron pass started at the owner's instruction. The PC copy already matched the website at 105e98c, so it had PR #5 and the removed "Skill issue" line; only e1d1141 was missing. Backup of the whole PC game folder (752 files): `../Website Backups/PC-RobotFootball-before-20261122/`.
+
+- PC `bennyshub/apps/games/ROBOTFOOTBALL/js/broadcast.js`: Bryan's version taken whole (the PC file equalled the website's pre-fix file), kept LF like the PC copy. Electron port **YES**.
+- PC `bennyshub/apps/games/ROBOTFOOTBALL/js/ui.js`: only the `interfaceWaiting: () => speechQueue.length > 0` line. The PC-only async start-up wait for saved scan preferences is kept. Electron port **YES**.
+- PC `index.html` and `README.md`: unchanged. The PC page has no cache-busters, and its README keeps PC-specific test instructions.
+- `docs/history/DEVELOPMENT-HISTORY.md`: this record. Electron port **NO**.
+
+Verification: the PC `broadcast.js` now matches the website byte for byte apart from line endings; the PC `ui.js` differs from the website only by its PC-only start-up wait. `node --check` passes for both. PC `tests/simulation.test.cjs` 74/74 and `tests/season.test.cjs` 19/19. Electron itself was not launched; listening for CAL's reactions in a real game on the PC is still worth doing.
+
+### 2026-11-23 — Switch Stories: Alphabet Book and Polaris the North Star from the PC Hub
+
+Scope: copy Nancy's two new books and player updates from Ben's PC Hub to the website copy (`GAMES/switch-stories`) with `scripts/copy-big-game.cjs`, as requested. Electron port: **NO** for every file below; the PC Hub was only read.
+
+New books: Alphabet Book (`abcd`; Pratham Books, Let's Read edition, CC BY 4.0; 26 animated letter pages drawn by its own `NSS.ABCD` module in its `story.js`) and Polaris the North Star (Asafeer, Let's Read edition, CC BY-NC-SA 4.0; still pictures). About 19 MB together, which takes the website copy to about 187 MB of its 1 GB. Player updates: the library pages with Previous stories / Next stories and a "Page N of M" status instead of a looping More Stories item, the Sort button gets one extra second of scan time (only inside this game; Hub settings unchanged), optional timed pauses between spoken phrases within one caption (`speechSequence`), Pause is also offered on The End choices, the Quick Page Turn note explains the current mode, and a shorter Cat and Dog Tea title-page credit.
+
+Switch Stories repo:
+- `stories/abcd/`, `stories/polaris-the-north-star/`: `story.js`, `CREDITS.md` and the artwork the game loads (125 files). Their `ARTWORK.json` stays on the PC.
+- `index.html`, `IMAGE-DESCRIPTIONS.html`, `css/style.css`, `js/{input,library,reader,scene,story,ui}.js`, `stories/list.js`, `stories/cat-and-dog-tea/story.js`: the PC versions with the usual website-only edits; cache tag `?v=2026.11.23.1`.
+- `CREDITS.md` (website-owned): attribution lines for the two new books.
+- `tests/`: `switchstories-descriptions.test.cjs` refreshed and `switchstories-narration-pauses.test.cjs` added from the PC Node tests. Not copied: the per-book tests (they need PC-only production records) and the `reel-*` Electron recording harnesses.
+
+The web `shared/choice-scan-adapter.js` and `choice-scan.js` match the PC, and the web scan manager has the same `getSettings`, `subscribe`, `unsubscribe` and `createChoiceScan` that the Sort timing override relies on, so no shared file changed. Catalog description and screenshot unchanged on both builds.
+
+- `docs/history/DEVELOPMENT-HISTORY.md`: this record. Electron port **NO**.
+
+Verification: copy preview afterwards reports every copied file identical to the PC. Switch Stories Node tests 9/9 across all 10 books (720 normal and 720 quick description flows; 704 continuous-reading flows; exact 1000 ms narration gap). `node scripts/check-nancy-games.cjs` passes headless (48 checks; library requests 17 images, covers only). A headless pass opened both new books in both looks: 217 images loaded, no 404s, no page errors; library page 2 holds Rocky Says Hello with Previous stories, and scanning starts on its first book. Not run inside Electron or on a physical device.
+
+### 2026-11-27 — Help ("I need help") in every game's pause menu
+
+Scope: the user asked which games' in-game pause menus were missing the Help item that says "I need help", then approved adding it to all of them, on the website and in Ben's PC Hub. Two follow-ups were approved with it. The six older games whose Help used only the game voice now go through the shared speaker helper. Help also speaks when Text to Speech is off. Electron port: **YES** for every game file below, because the user asked for both builds. The PC record is in its `ELECTRON-SCAN-UPGRADE.md`.
+
+Behaviour: Help calls `NarbeCommunicationSpeech.help()`. With Speaker Mode on, "I need help" plays on the communication speaker chosen in Hub Settings. Otherwise the hub voice says it with `{ force: true }`, so it is heard even with TTS off. The pause menu stays open. Each new item sits right after Continue, two Space presses in; existing items keep their order. Glow Pop, Magic Button, Switch Stories and Animal Friends use the I Need Help item from Build n Bash and Switch Songs: a hand icon, "I need help, please!" said twice, and no choose click. Benny Says has no pause menu and is unchanged.
+
+Help added (missing on both builds):
+- `bennyshub/apps/games/NARBEGLOWPOP/`: `index.html` (speaker scripts), `js/ui.js` (item, hand icon, one How to Play sentence), `js/input.js` (`quiet` items skip the choose click).
+- `bennyshub/apps/games/NARBEMAGICBUTTON/`: `index.html`, `js/ui.js`, `js/input.js`, `css/style.css` (help tone).
+- `bennyshub/apps/games/NARBEANIMALFRIENDS/`: `index.html`, `js/ui.js` (item; the other items' button indexes shifted, their ids unchanged), `js/input.js`, `css/style.css` (help tone `#a8461c`, about 5.5:1 with the cream label).
+- `bennyshub/apps/games/BENNYSSHOWNSOUND/`: `index.html`, `js/scenes.js` (value `needhelp`, because `help` already means How to Play in `applySetting`).
+- `bennyshub/apps/games/ELOUISESWORDSEARCH/`: `index.html`, `game.js`.
+- `bennyshub/apps/games/BENNYSBALLISTA/`: `index.html`, `js/ui.js`.
+- `bennyshub/apps/games/NARBEPICKLEBALL/`: `index.html`, `js/game.js` (id `needhelp`). The old Pickleball Rally had Help; the redesign dropped it.
+- `bennyshub/apps/games/BENNYSSLOTMACHINE/`: `index.html`, `script.js` (🆘 also added to the two label emoji-strip lists). Help was added in July 2026 and had since been lost.
+- Switch Stories repo (`GAMES/switch-stories`): `index.html`, `js/ui.js`, `js/input.js`, copied with `scripts/copy-big-game.cjs`; cache tag `?v=2026.11.27.1`.
+
+Website catch-up (the PC has had Help since July; the website never got it):
+- `bennyshub/apps/games/BENNYSBATTLEBOATS/`: `index.html` (Help button and speaker scripts), `scripts/battleship.js` (Help patched in; the website's two later `clearAllHighlights()` calls kept).
+- `bennyshub/apps/games/BENNYSBUGBLASTER/`: `index.html`, `game.js`, `scan-access.js` (the PC copies; the only other differences were trailing spaces).
+
+Help moved from the game voice to the shared helper:
+- `bennyshub/apps/games/BENNYSTICTACTOE/`, `BENNYSCHESSCHECKERS/`, `BENNYSCONNECTFOUR/`: `index.html`, `script.js`.
+- `bennyshub/apps/games/BENNYSWORDJUMBLE/`: `index.html`, `game.js`.
+
+Docs: `bennyshub/ACCESSIBILITY.md` (Pause menu: Help is a standard item, and how it speaks) and `CHANGELOG.md`. `docs/history/DEVELOPMENT-HISTORY.md`: this record. Electron port **NO** for docs; the PC has its own.
+
+Verification, all in Node (no browser):
+- Inventory of all 38 catalog games on both builds: 37 have Help that goes through the speaker helper. Benny Says has no pause menu.
+- `node --check` passes on every changed script. Every changed page loads `platform.js`, `voice-manager.js`, `communication-channel.js` and `communication-speech.js` in that order, and each path resolves.
+- Headless jsdom pass on 14 games per build, with the real page, shared scanner, voice manager and `communication-speech.js`, and every outside request blocked. With TTS off, the test opens the in-game pause menu, presses Space to Help and Enter: "I need help" is spoken. With Speaker Mode on, the visible button sends it to the communication speaker and not the hub voice. The menu stays open, and there are no page errors.
+- Switch Stories' input layer does not run in jsdom (also true before this change), so it was checked through its scan item's action. Animal Friends was also checked that all 7 pause buttons still run their own items.
+- Show n Sound (Phaser): the real `scenes.js` was run in a VM. Help sits after Resume; it speaks with TTS off and goes to the speaker in Speaker Mode.
+- PC `tests/rally-game-controls.test.cjs` with `RALLY_GAME_DIR` set to this copy: 10/10.
+- Not yet tested in Electron, on a device, or heard on a real communication speaker.
+
+Known, unchanged: with Auto Scan on and Speaker Mode off, the scanner's clock keeps running after a selection, so the next spoken label can cut a help message short. This affects every game's Help and is best fixed once in shared code.
+
+### 2026-11-27 — Help holds Auto Scan until "I need help" has been said; Ballista on the shared adapter
+
+Scope: the user asked whether Help could stop scanning until its speech is done when Auto Scan is on, so that the scan is accessible rather than frustrating. They also asked that Ballista use the shared choice-scan adapter like the other games. Applied to the website and Ben's PC Hub (logged in its `ELECTRON-SCAN-UPGRADE.md`), as with the Help items earlier today.
+
+Before: choosing an item already delays the next Auto Scan step. The game reports Enter as held, and its release restarts a full interval. A help message longer than the interval was still cut off by the next item's label, because the hub voice cancels whatever is playing. That was the NARBE games' "I need help, please!" said twice (about 3 s), any Help at a fast interval, or Speaker Mode with its start-up delay talking over the room.
+
+Now: `NarbeCommunicationSpeech.help()` passes its ticket to `NarbeChoiceScanAdapter.holdForSpeech()`. Every choice-scan adapter on the page holds its Auto Scan clock (the same freeze as a held Enter) until the message ends, and then one full interval passes. At a 2 s interval, "I need help" keeps the highlight on Help for about 3 s in all. The highlight stays on Help, so another Enter repeats the call. Manual stepping and the Space brake still work. The hold is capped at 12 s, so a message that never reports its end (for example a speaker voice still downloading) cannot stall scanning. It works with Speaker Mode on or off, in all 37 games, with no per-game change: they all scan through the adapter. `choice-scan.js` is unchanged (the Companion copy stays byte-identical).
+
+Ballista: its stationary menus called `NarbeScanManager.createChoiceScan` directly and copied the adapter's bookkeeping by hand. There was no documented reason; it predates the adapter. It now uses `NarbeChoiceScanAdapter` like every other game.
+
+- `bennyshub/shared/choice-scan-adapter.js`: `holdForSpeech(ticket, text)` and `speechHeld()`; every adapter on the page keeps its controller's held-input freeze on while a Help message plays. Electron port **YES**.
+- `bennyshub/shared/communication-speech.js`: `help()` calls `holdForSpeech` with the message it started, with Speaker Mode on or off. Electron port **YES** (the help() block is identical on both builds; the web-only `notBefore` lines are untouched).
+- `bennyshub/apps/games/BENNYSBALLISTA/index.html` (loads `choice-scan-adapter.js`) and `js/ui.js` (`syncChoiceMenu` builds adapter items; `announce`, `align` and `cancelInput` replace the direct `announceCurrent`, `open` and suspend/resume calls). Electron port **YES**.
+- `tests/choice-scan-adapter.test.cjs` (3 new tests; the harness also returns the module) and `tests/communication-speech.test.cjs` (1 new test; the harness also returns `window`). Electron port **YES**.
+- `bennyshub/ACCESSIBILITY.md` (Pause menu), `docs/development/COMMUNICATION-SPEAKER.md` (Help bullet; it also said 19 Help actions in 17 games), `developer-guide.html` (speaker card and a release-checklist line), `CHANGELOG.md`, `docs/history/DEVELOPMENT-HISTORY.md`: docs. Electron port **NO** (the PC keeps its own).
+
+Verification, all in Node (no browser):
+- Unit tests on a fake clock, through the real `choice-scan.js` and adapter: Help holds Auto Scan through its message and a released Enter, manual stepping still works, and the next step comes one full interval after the end. The hold survives a fresh context, suspension, resumption and `cancelInput`; it is released at 12 s with no end; a newer message's hold replaces an older one; without a ticket it allows for the words. Step mode is unaffected. With Speaker Mode off, `help()` holds for the fallback's ticket and text; a page without the adapter still calls for help.
+- `tests/choice-scan-adapter.test.cjs` + `tests/communication-speech.test.cjs`: PC 33/33 (was 29), website 36/36 (was 32). Website `companion-scan-sync`, `scan-upgrade`, `player-adapters` and `scan-status-badge` tests passed with the new adapter.
+- Headless jsdom on 12 games per build, with Auto Scan at 1 s, TTS off and 60 ms of speech per character. Auto Scan reaches Help, Enter is pressed, and the message plays to its end: about 2.5 s for the NARBE games and 0.7 s for "I need help". Nothing else is said and the highlight stays on Help while it plays; the next item comes 1.07 to 1.09 s after it ends. The same holds with Speaker Mode on (a 2.5 s stubbed speaker message). Served the pre-change shared files, the same check fails: Glow Pop's message was cut off after 1.0 s, and Tic Tac Toe moved on 0.3 s after "I need help".
+- Ballista before and after the move to the adapter, the same presses in Step mode and Auto Scan (menus, back-scan, Space brake, Settings toggle, mouse clicks, entering a castle): identical traces of highlight, speech, status attributes and badge.
+- The earlier two-switch Help check (14 games per build) and the Show n Sound VM check pass again. The PC's Build n Bash, Build n Ride and Space Explorer whole-game jsdom smoke tests pass with the new adapter. Chasing Rainbows' Auto Scan session timed out once while four of these heavy tests ran at the same time; that session never chooses Help, so the hold never engaged. Run on its own, all 9 sessions pass.
+- Not yet tested in Electron, on a device, or heard on a real speaker.
+
+### 2026-11-27 — Switch Stories: pages start parked with Auto park; Back to Pause fix
+
+Scope: the user saw that in Switch Stories the scan keeps moving when a page turns, which is distracting, and asked that with Auto park on, the page start parked so Enter starts the scan. The same pass fixes a regression from today's Help work: Back to Pause on the Go to Page screen restored the second pause item, which became I Need Help when that item was added. Applied to the Switch Stories repo and Ben's PC Hub (logged in its `ELECTRON-SCAN-UPGRADE.md`).
+
+Behaviour: with Auto Scan on and Parking set to Auto park, every story page starts parked. That covers opening a story, each page turn, Go to Page, Start Over, Read Again, and coming back from Pause. The highlight is off and nothing moves while the page is read, and "parked" is not spoken; the status badge shows Parked. Enter resumes the scan on the page button, as parked Enter always does (it selects nothing), and a second Enter presses it. The End choices, Parking Off, Park when chosen and Step mode are unchanged. This is Switch Stories only; other games and menus still open on the recurring blank.
+
+Files:
+- `bennyshub/shared/choice-scan-adapter.js`: `park()`, which parks the controller only with Auto Scan and Parking on. Electron port **YES**.
+- `tests/choice-scan-adapter.test.cjs`: one new test. Electron port **YES**.
+- Switch Stories repo (`GAMES/switch-stories`): `js/input.js` (`parkForPage()`, silent), `js/story.js` (`beginPage` parks), `js/main.js` (back from Pause parks), `js/ui.js` (Back to Pause finds Go to Page by name; a How to Play line when Auto park is on), `index.html` (cache tag `?v=2026.11.27.4`). Copied with `scripts/copy-big-game.cjs`. Electron port **YES**.
+- `docs/history/DEVELOPMENT-HISTORY.md`: this record; `CHANGELOG.md`. Electron port **NO**.
+
+Verification (Node, jsdom, both builds):
+- With Auto Scan and Auto park, the cover starts parked and stays still for 4 s of reading. Enter wakes the scan on the page button; two page turns each start parked and stay still while read. Back from Pause, the page starts parked. "parked" was never spoken.
+- Parking Off, Park when chosen and Step mode behave as before.
+- Pause > Go to Page > Back to Pause lands on Go to Page. Before the fix, the live copy landed on I Need Help.
+- Adapter tests: PC 34/34. Website scan suites: 97/97.
+- The headless Help checks pass on both builds. Switch Stories now runs by real key presses: the harness lacked `CSS.escape`, and the scan list arrives after the description chart's 8 s timeout in jsdom.
+- Not run in Electron or on a device.
+
+### 2026-11-27 — With Auto Scan and Parking on, every menu opens parked
+
+Scope: the user asked that with Auto Scan on and Parking on, every menu start parked when it first loads, so the scan only starts when Enter is pressed. After that, Parking works as set: Auto park parks again after 1, 2 or 3 loops, and Park when chosen keeps scanning until park is chosen. With Parking Off, the scan still starts by itself. This replaces the rule "Fresh menus begin blank" for Parking on (AGENTS.md updated). Applied to the website, the Switch Stories repo and Ben's PC Hub (logged in its `ELECTRON-SCAN-UPGRADE.md`).
+
+What counts as a new menu:
+- **Opens parked:** a new screen or context key, or a menu that comes back after the scan was suspended (back from a game, a new turn).
+- **Keeps its state:** a redraw keeps a running scan running and a parked one parked. That covers the same choices reopened, such as the keyboard rows after each letter, and an app redrawing at start-up.
+- **Keeps scanning:** Back to a parent and pointer selection (they pass a restoreId).
+
+It parks silently; the menu's own announcement says where the player is, and the badge shows Parked. The Hub and Ballista now say "Parked. Press Enter to start scanning." where they used to add "Park.". Switch Stories' page parking (earlier today) now follows either parking mode. `choice-scan.js` is unchanged, so the Companion copy stays byte-identical.
+
+Files (Electron port **YES** unless noted):
+- `bennyshub/shared/scan-manager.js`: `createChoiceScan` returns `opensParked(...)`, which wraps `open()` and `setSuspended()`. `open(items, {startParked})` lets callers decide explicitly. Silent park. Items given at creation count as the first menu.
+- `bennyshub/shared/choice-scan-adapter.js`: decides by context key and passes `startParked`. It parks controllers made by a custom manager (Switch Stories, NARBE Racer) itself, silently.
+- `bennyshub/index.html`: the Hub menu announcement says "Parked. Press Enter to start scanning." when parked.
+- `bennyshub/shared/scan-settings.js`: the Parking description says menus open parked.
+- `bennyshub/apps/games/BENNYSBALLISTA/js/ui.js`: the same announcement wording.
+- Switch Stories repo: `js/input.js` (`parkForPage` with either parking mode), `js/ui.js` (How to Play line), `index.html` (cache tag `?v=2026.11.27.5`).
+- `tests/menus-open-parked.test.cjs` (new, 4 tests). `tests/choice-scan-adapter.test.cjs`: test 3 rewritten for the new rule, and test 8 now opens its scanning menu with Parking Off. `tests/scan-upgrade.test.cjs`: its `create()` builds the core controller directly (`NarbeChoiceScan.create`), as these core-parking tests always effectively did.
+- `AGENTS.md`, `bennyshub/ACCESSIBILITY.md` (scan-state table row), `CHANGELOG.md`, `docs/history/DEVELOPMENT-HISTORY.md`: Electron port **NO** (the PC keeps its own).
+
+Verification, all in Node (no browser):
+- All 55 Node unit-test files (`tests/*.test.cjs` except the browser-launching `core.test.cjs`): 442/442 pass.
+- jsdom, both builds, with Auto Scan and Auto park:
+  - The Hub main menu opens parked and stays still for 3 s; it says "...Parked. Press Enter to start scanning."; Enter starts the scan. With Parking Off it is not parked.
+  - The keyboard opens parked; after Enter, typing a letter keeps it scanning.
+  - Glow Pop, Tic Tac Toe and Ballista open parked; Ballista says "Parked. Press Enter to start scanning."; Enter starts them.
+  - Switch Stories with Park when chosen: the library and each page open parked. Auto park, Parking Off and Step mode are as expected.
+  - The earlier Help checks pass on both builds.
+- Not run in Electron or on a device.
+
+### 2026-12-01 — "NARBE" pronunciation and Pet Pals seasonal decorations, ported from Ben's PC Hub
+
+Scope: the user asked to bring the PC Hub's 2026-12-01 pronunciation change to the website and to update NARBE Pet Pals there. Text to speech spelled NARBE out as letters. The shared voice manager now replaces the whole word "narbe" (any case) with "gnarbee" in the text it sends to the speech engine, so it is said as one word. Only speech changes: on-screen names, ids such as `narbepetpals:` and longer words such as NARBEPETPALS are untouched. The Hub menus, choice scanning, Pet Pals and every game or tool that speaks through `NarbeVoiceManager.speak` get it. The same change adds a voice-name fallback: a saved name like "Microsoft Zira Desktop" (Windows/Python form) picks the browser voice containing "zira" instead of falling back to the saved index. Electron port: **NO** for every file below (all of these came from the PC Hub, which already has them; nothing on the PC was changed).
+
+- `bennyshub/shared/voice-manager.js`: the two changes above; now byte-identical to the PC Hub copy.
+- `extension/shared/voice-manager.js`: synced by `node scripts/sync-companion-shared.cjs` (the Companion test requires an exact copy). The published Companion ZIP (1.1.0) is unchanged; the fix reaches Companion users with its next release.
+- `bennyshub/apps/games/NARBEPETPALS/js/seasons.js`, `js/game.js`, `js/core.js`, `js/review-player.js`: copied whole from the PC Hub (no website-only lines in these). New Seasonal decorations menu in Decorate Home and under the window (pumpkin, garlands, spring flowers, window snow, birthday balloons, window fireworks), saved per pet as `seasonal['decor:<id>']`; turning window fireworks off also skips the fireworks event. The holiday tree, its ornaments and the Decorate the Tree event (`tree:hang`, `tree:climb`) are removed; Christmas presents now key off the Christmas holiday (through December 26) instead of the tree, so they still come on December 25 or 26. `GAME_BUILD` 2026.12.01.1.
+- `bennyshub/apps/games/NARBEPETPALS/index.html`: release tags `?v=2026.11.02.8` to `?v=2026.12.01.1` (26 tags) only. The website-only analytics tag and favicons stay; the PC's new `../../../shared/electron-bridge.js` tag is not added (that file exists only on the PC).
+- `CHANGELOG.md`, `docs/history/DEVELOPMENT-HISTORY.md`: this record.
+
+Verification, all in Node (no browser):
+- The real `voice-manager.js` loaded in a vm with a fake speech engine: "NARBE Pet Pals", "Welcome to the NARBE Pet Pals Rescue.", "narbe house", "Narbe Racer", "NARBE's games" and "NARBE." are sent as "gnarbee …"; "NARBEPETPALS" and "Benny Says" are unchanged; nothing is spoken with TTS off; "Microsoft Zira Desktop" resolves to "Microsoft Zira - English (United States)", an exact name still wins and an unknown name keeps the saved index. The previous file fails the same check.
+- All 56 Node unit-test files (`tests/*.test.cjs` except the browser-launching `core.test.cjs`): 444/444 pass. `node scripts/sync-companion-shared.cjs --check` passes. `node --check` passes on the five changed scripts.
+- The website Pet Pals folder now matches the PC Hub copy except the PC-only review tools (not published) and the index.html lines above (analytics tag and favicons kept, no electron-bridge.js).
+- Not run in a browser, in Electron or on a device.
+
+### 2026-12-01 — "NARBE" pronunciation moved to platform.js so the Companion ZIP stays as submitted
+
+Scope: the publish run for 0ffbfe1 failed at "Verify submitted Companion ZIP" (tests and build passed; nothing deployed, so the live site stayed on 35e2332). `npm run build` re-packages the Companion ZIP from `extension/`, and `submission/COMPANION-SHA256SUMS.txt` pins that ZIP to the 1.1.0 package submitted to the store. Syncing the new `voice-manager.js` into `extension/shared/` changed the ZIP. The five files in `scripts/sync-companion-shared.cjs` must stay byte-identical between `bennyshub/shared/` and `extension/shared/` (Companion test) AND unchanged until a new Companion release, so the website does the respelling in its own speech engine instead. Electron port: **NO** for every file below (the PC Hub keeps its own `voice-manager.js` change).
+
+- `bennyshub/shared/voice-manager.js`, `extension/shared/voice-manager.js`: back to the 35e2332 version (the Companion 1.1.0 copy). The website therefore does not get the PC's Microsoft short-voice-name fallback, which only matters for names saved by the Windows desktop app.
+- `bennyshub/shared/platform.js`: new `sayable(text)` replaces the whole word "narbe" (any case) with "gnarbee" when the browser utterance is created. Every website speech path that uses `NarbeVoiceManager` or `NarbePlatform.speech` gets it; it leaves "gnarbee" and longer words such as NARBEPETPALS alone, so it is harmless if a later voice manager also does it. `platform.js` is not part of the Companion package.
+- `CHANGELOG.md`: the 2026-12-01 entry now says the Companion is unchanged and drops the voice-name line. `docs/history/DEVELOPMENT-HISTORY.md`: this record.
+- The Pet Pals files from the previous entry are unchanged.
+
+Verification, all in Node (no browser):
+- The real `platform.js` + `voice-manager.js` loaded together in a vm with a fake `speechSynthesis`: through the voice manager and straight through `NarbePlatform.speech`, "NARBE Pet Pals", "Welcome to the NARBE Pet Pals Rescue.", "narbe house", "Narbe Racer", "NARBE's games" and "NARBE." reach the browser as "gnarbee …"; "NARBEPETPALS", "gnarbee" and "Benny Says" are unchanged; nothing is spoken with TTS off. The 35e2332 files fail the same check.
+- The publish workflow's steps run locally on Node 22.16.0 (the workflow's version): 444/444 Node unit tests (all `tests/*.test.cjs` except the browser-launching `core.test.cjs`, which the workflow runs), `npm run build`, `sha256sum --check submission/COMPANION-SHA256SUMS.txt` OK, `npm run audit:release` exit 0, `npm run check:pages` 1,609 checked with no issues.
+- Not run in a browser, in Electron or on a device.
+
+### 2026-12-01 — "NARBE" is spoken as "narby", not "gnarbee"
+
+Scope: the user asked for NARBE to sound like "narby" and to keep the on-screen spelling (NARBE, all caps). Only the respelling from today's two entries changes; which speech paths get it does not. Checked with the Windows voices on this PC (System.Speech phoneme events): plain "NARBE" comes out as "narb" on all six voices; "gnarbee" is "n aa r b iy" on Zira, David and Mark but "n ɛə b i" (NAIR-bee) on Hazel, George and Susan; "narby" is "n aa r b iy" / "n ɑ b ɪ" on all six, the same sounds each voice uses for "Darby".
+
+- `bennyshub/shared/platform.js`: `sayable(text)` now replaces the whole word "narbe" (any case) with "narby" instead of "gnarbee"; comment updated. Line endings kept (CRLF). Electron port: **YES, done** (the PC Hub does the same in its `shared/voice-manager.js`, changed the same way at the user's request; backup of the PC file taken first).
+- PC Hub `bennyshub/shared/voice-manager.js` (no git there): the same one-word respelling change, "gnarbee" to "narby"; comment updated.
+- `CHANGELOG.md`: the 2026-12-01 line now says "narby".
+
+Verification, all in Node and Windows System.Speech (no browser):
+- Each build's real `platform.js` + `voice-manager.js` in a vm with a fake speech engine: "NARBE Pet Pals", "Welcome to the NARBE Pet Pals Rescue.", "narbe house", "Narbe Racer", "NARBE's games", "NARBE." and "NARBE KART" reach the engine as "narby …" through the voice manager on both builds and through `NarbePlatform.speech` on the website; "NARBEPETPALS" and "Benny Says" are unchanged. On the PC, speech that calls `NarbePlatform.speech` directly (for example Ben's Food Court's `js/audio.js`) still sends "NARBE" unchanged, as it did after this morning's update; not changed here.
+- Those exact output strings spoken by Microsoft David, Zira, Mark, Hazel, Susan and George: "narby" is said as NAR-bee every time.
+- Not run in a browser, in Electron or on a device.

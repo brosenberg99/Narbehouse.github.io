@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-01 - "NARBE" said as one word; Pet Pals seasonal decorations
+
+- Text to speech now says NARBE as one word, "narby", instead of spelling out the letters, on Benny's Hub menus and in every game and tool that speaks through the Hub's voice. Only the spoken words change; names on screen are spelled as before. The Benny's Hub Companion browser extension is unchanged until its next release.
+- NARBE Pet Pals: Decorate Home has a new Seasonal decorations menu (also under the window) to hide or show the window pumpkin, seasonal garlands, spring flowers, window snow, birthday balloons and window fireworks. Each pet remembers its choices. The holiday tree and its tree-decorating event are removed; holiday presents still arrive on December 25 or 26.
+
+## 2026-11-27 - Help in every game's pause menu
+
+- Every game with a pause menu now has Help, which says "I need help" and leaves the menu open. It is new in Glow Pop, Switch Stories, Magic Button, Animal Friends, Show n Sound, Elouise's Word Search, Benny's Ballista, NARBE Robot Pickleball and Benny's Mega Slot, and the website versions of Battle Boats and Bug Blaster now have it too.
+- Help plays on the communication speaker chosen in Hub Settings when Speaker Mode is on. Tic Tac Toe, Chess and Checkers, Connect Four, Word Jumble, Battle Boats and Bug Blaster now do this too. Help still speaks when Text to Speech is off.
+- With Auto Scan on, the scan now stays on Help until the message has been said, then waits one scan interval before moving on, so the next item can no longer cut "I need help" short. Benny's Ballista now scans its menus through the same shared code as the other games.
+- Switch Stories: with Auto Scan and Auto park on, each page now starts parked, so nothing moves while it is read; press Enter to start the scan. Back to Pause on the Go to Page screen lands on Go to Page again.
+- With Auto Scan and Parking on (Park when chosen or Auto park), every menu now opens parked: nothing moves until you press Enter to start the scan, then Parking works as set. Redraws, Back and mouse or touch keep scanning; Parking Off is unchanged.
+
 ## 2026-11-11 - Big-game preview and copy tools
 
 - The local preview (`npm start`) now serves every game repo in F:\PROJECT FILES\WEBSITES\GAMES at /<repo>/, as GitHub Pages does; `node scripts/serve.cjs --log` prints every request.

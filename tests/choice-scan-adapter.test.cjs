@@ -14,7 +14,7 @@ function harness(extra={},globals={}){
  async function flush(){for(let i=0;i<8;i++)await Promise.resolve()}
  async function tick(ms){const end=now+ms;await flush();while(true){const next=[...timers].filter(([,t])=>t.at<=end).sort((a,b)=>a[1].at-b[1].at)[0];if(!next)break;timers.delete(next[0]);now=next[1].at;next[1].f();await flush()}now=end;await flush()}
  function update(patch){Object.assign(prefs,patch);subscribers.forEach(f=>f({...prefs}))}
- return{adapter,root,spoken,painted,badges,tick,update};
+ return{adapter,root,spoken,painted,badges,tick,update,module:context.NarbeChoiceScanAdapter};
 }
 test('same-context redraw retains stable choice and brake on the replacement DOM element',()=>{
  const h=harness();h.update({autoScan:true});h.adapter.sync(h.root);h.adapter.step(1);h.adapter.brakePress();h.adapter.brakeRelease();
@@ -27,9 +27,12 @@ test('nested row Back restores identity, while completing its loop returns to ro
  h.adapter.enterGroup(child);assert.equal(h.adapter.getState().depth,1);h.adapter.back({restore:true});assert.equal(h.adapter.getState().id,'a');assert.equal(h.adapter.context.key,'menu');
  h.adapter.enterGroup(child);h.adapter.step(1);h.adapter.step(1);assert.equal(h.adapter.getState().index,-1);assert.equal(h.adapter.context.key,'menu');assert.equal(h.painted.at(-1).context,'menu');
 });
-test('fresh menu is blank, pointer alignment is explicit, and parked redraw stays parked',()=>{
- const h=harness();h.update({autoScan:true,parking:'chosen'});h.adapter.sync(h.root);h.adapter.select();assert.equal(h.adapter.getState().parked,true);h.adapter.sync({...h.root});assert.equal(h.adapter.getState().parked,true);
- h.adapter.align('b');assert.equal(h.adapter.getState().id,'b');assert.equal(h.adapter.getState().parked,false);h.adapter.sync({...h.root,key:'other'});assert.equal(h.adapter.getState().index,-1);
+test('with Parking on a menu opens parked and Enter starts it; a parked redraw stays parked; pointer alignment is explicit',()=>{
+ const h=harness();h.update({autoScan:true,parking:'chosen'});h.adapter.sync(h.root);assert.equal(h.adapter.getState().parked,true,'opens parked');assert.equal(h.badges.at(-1).value,'Parked');
+ h.adapter.select();assert.equal(h.adapter.getState().parked,false);assert.equal(h.adapter.getState().id,'a','Enter starts the scan at the first item');
+ h.adapter.step(1);h.adapter.step(1);assert.equal(h.adapter.getState().index,-1);h.adapter.select();assert.equal(h.adapter.getState().parked,true,'Park when chosen still parks at the blank');
+ h.adapter.sync({...h.root});assert.equal(h.adapter.getState().parked,true,'a parked redraw stays parked');
+ h.adapter.align('b');assert.equal(h.adapter.getState().id,'b');assert.equal(h.adapter.getState().parked,false);h.adapter.sync({...h.root,key:'other'});assert.equal(h.adapter.getState().index,-1);assert.equal(h.adapter.getState().parked,true,'another menu opens parked');
 });
 test('suspension releases transient holds but preserves a completed brake',()=>{
  const h=harness();h.update({autoScan:true});h.adapter.sync(h.root);h.adapter.step(1);h.adapter.brakePress();h.adapter.cancelInput();assert.equal(h.adapter.getState().braked,false);
@@ -52,7 +55,8 @@ test('explicit child identity survives a scan-style rebuild and Back still resto
 
 test('adapter forwards parking ownership for composed labels without cancelling ordinary explicit narration',async()=>{
  for(const parkingLabel of [false,true]){
-  const h=harness();h.update({autoScan:true,parking:'chosen',waitForSpeech:true});h.adapter.sync(h.root);
+  // A menu scanning at its blank with Parking on (menus now open parked, so it opens with Parking Off).
+  const h=harness();h.update({autoScan:true,parking:'off',waitForSpeech:true});h.adapter.sync(h.root);h.update({parking:'chosen'});
   const ticket=h.adapter.announce(parkingLabel?'The dock. Park.':'The dock.',{parkingLabel});
   const spoken=h.spoken.at(-1);let result;ticket.finished.then(value=>{result=value});
   h.update({parking:'off'});await h.tick(0);assert.equal(h.adapter.getState().index,-1);
@@ -204,4 +208,37 @@ test('the Back-stop outline covers only the visible part of a scrolled row',()=>
  // m1 shows 50..60, m2 100..160, m3 200..250; m4 is scrolled out of view.
  assert.deepEqual([box.style.left,box.style.top,box.style.width,box.style.height],['16px','46px','408px','208px']);
  h.adapter.sync(null);assert.equal(dom.boxes.length,0,'a suspended scan removes the outline');
+});
+
+// Help ("I need help") holds Auto Scan until its message has been said (holdForSpeech).
+function helpTicket(){let resolve;return {ticket:{finished:new Promise(r=>resolve=r)},end:()=>resolve({started:true,reason:'end'})};}
+test('Help holds Auto Scan through its message and a released Enter, then waits one full interval',async()=>{
+ const h=harness();h.update({autoScan:true});h.adapter.sync(h.root);await h.tick(1000);assert.equal(h.adapter.getState().id,'a');
+ const help=helpTicket();h.adapter.setInputHeld(true);h.module.holdForSpeech(help.ticket,'I need help');h.adapter.setInputHeld(false);
+ assert.equal(h.module.speechHeld(),true);await h.tick(5000);assert.equal(h.adapter.getState().id,'a','no item is read over the message');
+ h.adapter.step(1);assert.equal(h.adapter.getState().id,'b','manual stepping still works');await h.tick(3000);assert.equal(h.adapter.getState().id,'b');
+ help.end();await h.tick(999);assert.equal(h.adapter.getState().id,'b');assert.equal(h.module.speechHeld(),false);await h.tick(1);assert.equal(h.adapter.getState().index,-1);
+});
+test('Help hold survives a fresh context and resumption, is bounded, and a newer message replaces an older one',async()=>{
+ const h=harness();h.update({autoScan:true});h.adapter.sync(h.root);
+ const first=helpTicket(),second=helpTicket();h.module.holdForSpeech(first.ticket);h.module.holdForSpeech(second.ticket);
+ first.end();await h.tick(0);assert.equal(h.module.speechHeld(),true,'the older message ending does not release the newer one');
+ h.adapter.sync({...h.root,key:'other'});h.adapter.sync(null);h.adapter.sync({...h.root,key:'other'});h.adapter.cancelInput();
+ await h.tick(11999);assert.equal(h.adapter.getState().index,-1);assert.equal(h.module.speechHeld(),true);
+ await h.tick(1);assert.equal(h.module.speechHeld(),false,'released after 12 s even with no end');await h.tick(999);assert.equal(h.adapter.getState().index,-1);await h.tick(1);assert.equal(h.adapter.getState().id,'a');
+});
+test('Help hold without a completion ticket allows for the words, and Step mode is unaffected',async()=>{
+ const h=harness();h.update({autoScan:true});h.adapter.sync(h.root);await h.tick(1000);
+ h.module.holdForSpeech(undefined,'I need help');await h.tick(2153);assert.equal(h.adapter.getState().id,'a');assert.equal(h.module.speechHeld(),true);
+ await h.tick(1);assert.equal(h.module.speechHeld(),false);await h.tick(1000);assert.equal(h.adapter.getState().id,'b');
+ const s=harness();s.adapter.sync(s.root);s.module.holdForSpeech(helpTicket().ticket);s.adapter.step(1);assert.equal(s.adapter.getState().id,'a');s.adapter.select();
+});
+test('park() parks only with Auto Scan and Parking on; Enter then resumes at the first item without selecting',async()=>{
+ const off=harness();off.adapter.sync(off.root);assert.equal(off.adapter.park(),false,'Step mode never parks');
+ const noParking=harness();noParking.update({autoScan:true});noParking.adapter.sync(noParking.root);assert.equal(noParking.adapter.park(),false,'Parking Off never parks');
+ const picked=[];const h=harness({onSelect:item=>picked.push(item.id)});h.update({autoScan:true,parking:'auto'});h.adapter.sync(h.root);
+ assert.equal(h.adapter.park(),true);assert.equal(h.adapter.getState().parked,true);assert.equal(h.badges.at(-1).value,'Parked');
+ await h.tick(5000);assert.equal(h.adapter.getState().parked,true,'stays parked');
+ h.adapter.select();assert.equal(h.adapter.getState().parked,false);assert.equal(h.adapter.getState().id,'a');assert.deepEqual(picked,[],'resuming selects nothing');
+ h.adapter.sync(null);assert.equal(h.adapter.park(),false,'an inactive adapter does not park');
 });

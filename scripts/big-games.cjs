@@ -6,7 +6,9 @@ const GAMES={
   'switch-stories':{
     source:'NARBESWITCHSTORIES',             // bennyshub/apps/games/<source> in Ben's PC Hub
     // PC files that never go to the website: production references the game does not load.
-    exclude:['**/source/','**/incoming/','**/reference/','**/art/','**/prototype/','**/*.pdf','stories/*/images/','**/*-PROMPTS.json'],
+    // ARTWORK.json/CHARACTERS.json: per-book image-generation prompts and art-continuity notes (2026-11-22).
+    exclude:['**/source/','**/incoming/','**/reference/','**/art/','**/prototype/','**/*.pdf','stories/*/images/','**/*-PROMPTS.json',
+      'stories/*/ARTWORK.json','stories/*/CHARACTERS.json'],
     // Website-owned files: made or changed for the website only. The copy never overwrites or removes them.
     // js/descriptions.js: the web copy reads descriptions through the parent page's offline cache (2026-10-30, 37e13a8).
     keep:['README.md','LICENSE','CREDITS.md','.gitignore','.nojekyll','tests/','js/descriptions.js'],
@@ -17,6 +19,14 @@ const GAMES={
     exclude:[],                              // everything, reference art and docs included (for the hand-over)
     keep:['README.md','LICENSE','.gitignore','.nojekyll'],
     cacheTag:false,
+  },
+  'color-splash':{
+    source:'NARBECOLORSPLASH',
+    // art-source/: line art, area labels and art jobs (about 125 MB) that build library/; tools/: the Node build and
+    // review scripts that read them; tests/: Node and jsdom tests run on the PC. The game loads none of them (2026-11-28).
+    exclude:['art-source/','tools/','tests/'],
+    keep:['README.md','LICENSE','.gitignore','.nojekyll'],
+    cacheTag:true,
   },
 };
 module.exports={GAMES,BIG_GAMES:Object.keys(GAMES)};
