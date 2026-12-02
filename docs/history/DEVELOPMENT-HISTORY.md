@@ -5346,3 +5346,19 @@ Scope: Bryan accepted the player body built by the new Blender pipeline (body H-
 - Offline manifest not regenerated: the game is unlisted, and regenerating on this Windows checkout rewrote every entry (line endings). To do at M6 from a clean checkout.
 
 Verification: played a bout against Thunder Drum in Chrome through Playwright from the local preview server (model loaded, recoloured opponent, idle, grapple, tell, side-step, return to the clinch; no console errors). Rule tests: 23 pass (bout 15, meter 4, words 4); press bot runs. DOM smoke test not run (needs a jsdom 24 install). Not run on a device or in Electron. Electron port: not needed yet (game not in the PC Hub).
+
+### 2026-12-02 — Benny's Sumo Stars: three wrestler builds, built for customization
+
+Scope: Bryan rejected the sampled paint as a final look and chose a clean toon redraw. Before the models went in, Bryan asked for them to be rebuilt for the create-your-wrestler and shop plans (DESIGN.md "Customization"). The game should offer three builds, which the opponents use too. Bryan reviewed the in-game result and accepted it. The game is still unlisted.
+
+- `models/standard.glb`, `round.glb`, `tall.glb` (the player body H-10, Mochi M-02 and Crane C-02, 1.4–1.6 MB each), each with `<build>-regions.png` (trunks and hair coverage), plus `builds.json` and `faces.json`. Each GLB has two materials, Body and Topknot, so the topknot is its own piece that can be hidden over a closed skull. Each also has socket bones (head top, belt, palms). `models/wrestler.glb` removed. All files are written by `Assets/tools/blender/export_game.py` (outside this repo).
+- `js/world.js`:
+  - loads the three builds;
+  - paints each wrestler's skin, belt and hair from the region map, replacing the colour-guessing recolour;
+  - draws the face from `faces.json` onto the face area of the texture;
+  - `LOOKS` gives each wrestler a build and a face;
+  - wrestler objects expose `topknot` and `socket(name)`;
+  - spacing adds each build's belly size.
+- `DESIGN.md`: M2 status; Customization section; notes on the rebuild; code layout.
+
+Verification: played a bout against Mochi Mountain (round build) in Chrome through Playwright from a local server, and checked Crane (tall) against the player. Builds, colours and drawn faces were correct, the grapple stood belly to belly, and there were no console errors. All three GLBs were checked for both materials and all four sockets. Rule tests and the press bot pass. The DOM smoke test was not run (it needs jsdom 24). Not run on a device or in Electron. Electron port: not needed yet (the game is not in the PC Hub).

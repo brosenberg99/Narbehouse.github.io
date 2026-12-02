@@ -14,14 +14,16 @@ SUMO.world = (function () {
   const GAP = 0.9;            // each wrestler stands this far from the clash point: leaning in, the bellies meet
   const RING = 4.3;           // rope radius
 
-  // Greybox colours. Skin tones vary; the belt colour is each wrestler's badge.
+  // Each wrestler's look. The real models (M2) come in three builds on one skeleton (DESIGN.md "Customization"):
+  // standard (the player's body), round (Mochi's), tall (Crane's). Skin, hair and belt are painted by the game
+  // from the build's region map; the face is drawn by the game from faces.json. The greybox uses skin and belt.
   const LOOKS = {
-    you:     { skin: 0xf2c9a0, belt: 0x1f6fd1 },
-    mochi:   { skin: 0xf6dcc0, belt: 0xd9534f },
-    crane:   { skin: 0xd8a877, belt: 0x2e9e6b },
-    drum:    { skin: 0xb9824f, belt: 0x8e44ad },
-    kettle:  { skin: 0xe8b98a, belt: 0x444b57 },
-    tsunami: { skin: 0xc9955f, belt: 0xe0a100 },
+    you:     { build: 'standard', face: 'player', skin: 0xd6b07d, hair: 0x141416, belt: 0x1f6fd1 },
+    mochi:   { build: 'round',    face: 'mochi',  skin: 0xe3d6c2, hair: 0x141416, belt: 0xd9534f },
+    crane:   { build: 'tall',     face: 'crane',  skin: 0xd1b88c, hair: 0x141416, belt: 0xd63d8c },   // pink, not green: concepts are drawn on a green backdrop
+    drum:    { build: 'round',    face: 'crane',  skin: 0xb9824f, hair: 0x2a1a12, belt: 0x8e44ad },
+    kettle:  { build: 'standard', face: 'mochi',  skin: 0xe8b98a, hair: 0x3a3a40, belt: 0x444b57 },
+    tsunami: { build: 'tall',     face: 'player', skin: 0xc9955f, hair: 0x141416, belt: 0xe0a100 },
   };
 
   let ok = false, renderer, scene, camera, ramp, host;
@@ -131,46 +133,65 @@ SUMO.world = (function () {
   }
 
   // ---- the real wrestler (M2) ---------------------------------------------------------------------
-  /* Built in Blender (D:\Projects\Assets\tools\blender\make_body.sh -> body H-10) and posed there:
-     models/wrestler.glb is the skinned body, models/poses.json each pose as a turn per bone, applied on top of the
-     bone's rest turn. The helper bones (knee, hip, elbow, wrist, shoulder) are in the poses at half their driver's
-     turn, so playing a pose drives them too. If the model cannot load (no GLTFLoader, opened from a file, a test
-     page) the greybox wrestler is used instead. */
+  /* Built in Blender (D:\Projects\Assets\tools\blender: make_body.sh, then export_game.py writes models/):
+     models/<build>.glb      the skinned body; two materials, Body and Topknot (its own piece: hidden by Headwear,
+                             replaced by Hair items); socket_* bones for attachments (head top, belt front, palms)
+     models/<build>-regions.png   R trunks, G hair (soft edges); skin is the rest. The game paints the colours.
+     models/builds.json      per build: the face island (a square of the texture the face is drawn into), the
+                             anchor (where the nose sits on it), its size in metres, belly size, fit sizes
+     models/faces.json       faces as shapes in metres from the nose, so any face goes on any build
+     models/poses.json       each pose as a turn per bone on top of the bone's rest turn (authored on the standard
+                             build; the three builds share the skeleton). The helper bones (knee, hip, elbow,
+                             wrist, shoulder) are in the poses at half their driver's turn.
+     If the models cannot load (no GLTFLoader, opened from a file, a test page) the greybox wrestler is used. */
   const MODEL_SCALE = 1.3;     // the Blender body is 1.7 m; the ring was laid out for greybox figures ~2.2 m tall
   // game pose -> Blender pose. idle has none: it is 35% of the way to the starting crouch.
   const POSE_OF = { idle: 'crouch', grapple: 'grapple', push: 'push', throw: 'throw', side: 'sidestep',
                     reel: 'driven', cheer: 'win' };
   const POSE_AMOUNT = { idle: 0.35 };
-  // half the distance between the two wrestlers' centres in each pose (Blender metres; poses.json duos: grapple
-  // 0.82 apart, push 0.98). Apart, a little further.
+  // half the distance between the two wrestlers' centres in each pose, for two standard builds (Blender metres;
+  // poses.json duos: grapple 0.82 apart, push 0.98). Apart, a little further. Other builds add the difference in
+  // belly size (BELLY0 is the standard build's).
   const HALF_GAP = { idle: 0.55, grapple: 0.41, push: 0.49, throw: 0.46, side: 0.46, reel: 0.49, cheer: 0.6 };
-  let MODEL = null;            // { scene, poses, floors, baseSkin, baseBelt }
+  const BELLY0 = 0.41;
+  let MODEL = null;            // { builds: {name: {scene, floors, regions, info}}, poses, faces }
+
+  function loadImage(src) {
+    return new Promise(function (ok, no) { const im = new Image(); im.onload = function () { ok(im); }; im.onerror = no; im.src = src; });
+  }
+  function getJSON(src) { return fetch(src).then(function (r) { if (!r.ok) throw new Error(src + ' ' + r.status); return r.json(); }); }
 
   function loadModel() {
     const Loader = T && T.GLTFLoader, Utils = T && T.SkeletonUtils;
     if (!Loader || !Utils || location.protocol === 'file:') return Promise.resolve(null);
-    const gltf = new Promise(function (ok, no) { new Loader().load('models/wrestler.glb', ok, undefined, no); });
-    const poses = fetch('models/poses.json').then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
-    return Promise.all([gltf, poses]).then(function (got) {
-      const scene3 = got[0].scene, P = got[1].poses;
-      MODEL = { scene: scene3, poses: P, floors: {} };
-      // where the feet (or seat) are in every pose: posed once here, so a crouch sits on the ring, not in it
-      const probe = Utils.clone(scene3);
-      const bones = boneTable(probe);
-      Object.keys(POSE_OF).forEach(function (g) {
-        applyPose(bones, P[POSE_OF[g]].rotations, POSE_AMOUNT[g] || 1);
-        probe.updateMatrixWorld(true);
-        const box = new T.Box3();
-        probe.traverse(function (o) { if (o.isSkinnedMesh) box.expandByObject(o, true); });
-        MODEL.floors[g] = box.min.y;
+    return Promise.all([getJSON('models/builds.json'), getJSON('models/faces.json'), getJSON('models/poses.json')]).then(function (j) {
+      const infos = j[0].builds, P = j[2].poses;
+      const names = Object.keys(infos);
+      return Promise.all(names.map(function (n) {
+        const gltf = new Promise(function (ok, no) { new Loader().load('models/' + infos[n].glb, ok, undefined, no); });
+        return Promise.all([gltf, loadImage('models/' + infos[n].regions)]);
+      })).then(function (got) {
+        const builds = {};
+        names.forEach(function (n, k) {
+          const scene3 = got[k][0].scene;
+          const b = { scene: scene3, regions: got[k][1], info: infos[n], floors: {}, pixels: null };
+          // where the feet (or seat) are in every pose: posed once here, so a crouch sits on the ring, not in it
+          const probe = Utils.clone(scene3);
+          const bones = boneTable(probe);
+          Object.keys(POSE_OF).forEach(function (g) {
+            applyPose(bones, P[POSE_OF[g]].rotations, POSE_AMOUNT[g] || 1);
+            probe.updateMatrixWorld(true);
+            const box = new T.Box3();
+            probe.traverse(function (o) { if (o.isSkinnedMesh) box.expandByObject(o, true); });
+            b.floors[g] = box.min.y;
+          });
+          builds[n] = b;
+        });
+        MODEL = { builds: builds, poses: P, faces: j[1].faces };
+        return MODEL;
       });
-      // the painted skin and trunks colours, to recolour opponents
-      let img = null;
-      scene3.traverse(function (o) { if (o.isMesh && o.material && o.material.map && !img) img = o.material.map.image; });
-      MODEL.image = img;
-      return MODEL;
     }).catch(function (e) {
-      console.warn('[sumo] Wrestler model not loaded; using greybox figures.', e && e.message);
+      console.warn('[sumo] Wrestler models not loaded; using greybox figures.', e && e.message);
       MODEL = null;
       return null;
     });
@@ -191,31 +212,80 @@ SUMO.world = (function () {
     });
   }
 
-  // One texture per look: the painted body with this wrestler's skin tone and belt colour.
+  // ---- painting a wrestler: colours from the region map, then the face drawn on its island -------------
+  const LINE = '#1c1416', WHITE = '#faf8f0';
+  function rgb(hex) { return [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255]; }   // sRGB, as the canvas wants (T.Color would be linear)
+  function css(a) { return 'rgb(' + a.map(function (v) { return Math.round(Math.max(0, Math.min(255, v))); }).join(',') + ')'; }
+
+  // The face, as face_features.py draws it (same shapes, order and colours), in metres from the nose.
+  function paintFace(g, b, face, skin) {
+    const S = b.info.size, isl = b.info.island;            // uv rect u0, v0, u1, v1 (v up, as in Blender)
+    const x0 = isl[0] * S, y0 = (1 - isl[3]) * S, side = (isl[2] - isl[0]) * S;
+    const m = side / b.info.island_m;                      // canvas pixels per metre
+    const ax = x0 + b.info.anchor[0] * side, ay = y0 + b.info.anchor[1] * side;
+    const X = function (p) { return ax + p[0] * m; }, Y = function (p) { return ay + p[1] * m; };
+    g.save();
+    g.beginPath(); g.rect(x0, y0, side, side); g.clip();
+    function ellipse(e, grow, fill) {
+      g.fillStyle = fill; g.beginPath();
+      g.ellipse(X(e.c), Y(e.c), e.rx * m + grow, e.ry * m + grow, (e.angle || 0) * Math.PI / 180, 0, Math.PI * 2);
+      g.fill();
+    }
+    function stroke(pts, fill) {                            // tapered: discs along the curve, width interpolated
+      g.fillStyle = fill;
+      for (let k = 0; k + 1 < pts.length; k++) {
+        const a = pts[k], c = pts[k + 1];
+        const L = Math.hypot(X(c) - X(a), Y(c) - Y(a)), n = Math.max(2, Math.ceil(L * 2));
+        for (let t = 0; t <= n; t++) {
+          const f = t / n;
+          g.beginPath();
+          g.arc(X(a) + (X(c) - X(a)) * f, Y(a) + (Y(c) - Y(a)) * f, (a[2] + (c[2] - a[2]) * f) * m, 0, Math.PI * 2);
+          g.fill();
+        }
+      }
+    }
+    face.blush.forEach(function (e) { ellipse(e, 0, css([skin[0] * 1.04, skin[1] * 0.74, skin[2] * 0.76])); });
+    if (face.mouth) stroke(face.mouth.pts, css(face.mouth.colour.map(function (v) { return v * 255; })));
+    face.brows.forEach(function (br) { stroke(br, LINE); });
+    const rim = Math.max(1, 0.0025 * m);                    // the outline round an eye white (1.3 concept px)
+    face.eyes.forEach(function (e) {
+      if (e.white) { ellipse(e.white, rim, LINE); ellipse(e.white, 0, WHITE); }
+      ellipse(e, 0, LINE);
+      if (e.lid) stroke(e.lid, LINE);
+      const h = e.highlight;
+      g.fillStyle = '#ffffff'; g.beginPath(); g.arc(X(h), Y(h), h[2] * m, 0, Math.PI * 2); g.fill();
+    });
+    g.restore();
+  }
+
+  // One texture per look (cached by key): skin, trunks and hair mixed by the build's region map, face on top.
   const lookTextures = {};
   function textureFor(look, key) {
     if (lookTextures[key]) return lookTextures[key];
-    const img = MODEL.image;
+    const b = MODEL.builds[look.build] || MODEL.builds.standard;
+    const S = b.info.size;
     const c = document.createElement('canvas');
-    c.width = img.width; c.height = img.height;
+    c.width = S; c.height = S;
     const g = c.getContext('2d');
-    g.drawImage(img, 0, 0);
-    if (key !== 'you') {
-      const d = g.getImageData(0, 0, c.width, c.height), px = d.data;
-      const skin = new T.Color(look.skin), belt = new T.Color(look.belt);
-      const SKIN0 = [214, 176, 125], BELT0 = 0.30;          // the painted skin (sRGB) and trunks brightness
-      const sk = [skin.r * 255 / SKIN0[0], skin.g * 255 / SKIN0[1], skin.b * 255 / SKIN0[2]];
-      for (let i = 0; i < px.length; i += 4) {
-        const r = px[i], gg = px[i + 1], b = px[i + 2];
-        if (b > r + 40) {                                   // trunks: this wrestler's belt colour, same shading
-          const k = ((r + gg + b) / 765) / BELT0;
-          px[i] = Math.min(255, belt.r * 255 * k); px[i + 1] = Math.min(255, belt.g * 255 * k); px[i + 2] = Math.min(255, belt.b * 255 * k);
-        } else if (r > b + 25 && r + gg + b > 200) {        // skin (not hair, eyes or brows): this wrestler's tone
-          px[i] = Math.min(255, r * sk[0]); px[i + 1] = Math.min(255, gg * sk[1]); px[i + 2] = Math.min(255, b * sk[2]);
-        }
-      }
-      g.putImageData(d, 0, 0);
+    if (!b.pixels) {                                        // the region map, read once per build
+      g.drawImage(b.regions, 0, 0, S, S);
+      b.pixels = g.getImageData(0, 0, S, S).data.slice();
     }
+    const d = g.createImageData(S, S), px = d.data, rm = b.pixels;
+    const skin = rgb(look.skin), belt = rgb(look.belt), hair = rgb(look.hair);
+    for (let i = 0; i < px.length; i += 4) {
+      const tr = rm[i] / 255, hr = rm[i + 1] / 255;
+      for (let ch = 0; ch < 3; ch++) {
+        let v = skin[ch];
+        v += (belt[ch] - v) * tr;
+        v += (hair[ch] - v) * hr;
+        px[i + ch] = v;
+      }
+      px[i + 3] = 255;
+    }
+    g.putImageData(d, 0, 0);
+    const face = MODEL.faces[look.face] || MODEL.faces[b.info.face];
+    if (face) paintFace(g, b, face, skin);
     const tex = new T.CanvasTexture(c);
     tex.flipY = false;                                      // glTF textures are not flipped
     if ('colorSpace' in tex) tex.colorSpace = T.SRGBColorSpace;
@@ -228,22 +298,31 @@ SUMO.world = (function () {
     const group = new T.Group();
     const body = new T.Group();           // sways and tips over, pivoting at the feet, as the greybox does
     group.add(body);
-    const root = T.SkeletonUtils.clone(MODEL.scene);
+    const build = MODEL.builds[look.build] || MODEL.builds.standard;
+    const root = T.SkeletonUtils.clone(build.scene);
     root.rotation.y = Math.PI / 2;        // the model faces +z; the world wants +x
     root.scale.setScalar(MODEL_SCALE);
     body.add(root);
     const mat = new T.MeshToonMaterial({ map: textureFor(look, key), gradientMap: ramp });
+    let topknot = null;
     root.traverse(function (o) {
-      if (o.isMesh) { o.material = mat; o.frustumCulled = false; }   // a skinned body moves outside its rest box
+      if (!o.isMesh) return;
+      if (o.material && o.material.name === 'Topknot') topknot = o;
+      o.material = mat; o.frustumCulled = false;            // a skinned body moves outside its rest box
     });
+    if (topknot && look.topknot === false) topknot.visible = false;
+    const belly = build.info.belly - BELLY0;               // a rounder belly stands further off
     const bones = boneTable(root);
     const names = Object.keys(bones);
     const cur = {}, want = {};
     names.forEach(function (n) { cur[n] = bones[n].rest.clone(); want[n] = bones[n].rest.clone(); });
-    let floorNow = 0, floorWant = 0, gapNow = HALF_GAP.idle, gapWant = HALF_GAP.idle;
+    let floorNow = 0, floorWant = 0, gapNow = HALF_GAP.idle + belly, gapWant = HALF_GAP.idle + belly;
     const self = {
       group, wobble: 0, tip: 0, out: 0, seed: Math.random() * 10, real: true,
       get gap() { return gapNow * MODEL_SCALE; },
+      build: build.info, topknot: topknot,
+      // an attachment point that poses with the body: head_top, belt, hand_l, hand_r (see builds.json fit)
+      socket: function (name) { const s = bones['socket_' + name]; return s ? s.bone : null; },
       setPose: function (name) {
         const g = POSE_OF[name] ? name : 'idle';
         const rot = MODEL.poses[POSE_OF[g]].rotations, amount = POSE_AMOUNT[g] || 1;
@@ -252,8 +331,8 @@ SUMO.world = (function () {
           want[n].copy(bones[n].rest);
           if (q) { _q.set(q[1], q[2], q[3], q[0]); if (amount < 1) _q.copy(_id).slerp(_q, amount); want[n].multiply(_q); }
         });
-        floorWant = MODEL.floors[g] || 0;
-        gapWant = HALF_GAP[g] || HALF_GAP.idle;
+        floorWant = build.floors[g] || 0;
+        gapWant = (HALF_GAP[g] || HALF_GAP.idle) + belly;
         self.pose = name;
       },
       snap: function () {

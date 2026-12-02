@@ -1,0 +1,194 @@
+{
+ "note": "written by tools/blender/export_game.py; see its header",
+ "builds": {
+  "standard": {
+   "glb": "standard.glb",
+   "regions": "standard-regions.png",
+   "size": 2048,
+   "island": [
+    0.8,
+    0.8,
+    1.0,
+    1.0
+   ],
+   "island_m": 0.431,
+   "anchor": [
+    0.5073,
+    0.6016
+   ],
+   "colours": {
+    "skin": [
+     0.839,
+     0.694,
+     0.486
+    ],
+    "hair": [
+     0.08,
+     0.08,
+     0.092
+    ],
+    "trunks": [
+     0.02,
+     0.235,
+     0.62
+    ]
+   },
+   "belly": 0.41,
+   "face": "player",
+   "fit": {
+    "height": 1.699394941329956,
+    "head": {
+     "centre": [
+      0.0012658195556106424,
+      0.049883264600985536,
+      1.4374231290817256
+     ],
+     "radius": 0.23007731921217536,
+     "top_z": 1.6174231290817218
+    },
+    "topknot": {
+     "base_radius": 0.07771202348830236,
+     "top_z": 1.699394941329956
+    },
+    "belt": {
+     "z": 0.6481959795951844,
+     "front_y": -0.2696283757686615,
+     "waist_radius": 0.3167155044803465
+    },
+    "sockets": [
+     "socket_head_top",
+     "socket_belt",
+     "socket_hand_l",
+     "socket_hand_r"
+    ],
+    "note": "metres, Blender body space (z up, -y is the front); glTF swaps to y up, z = -y"
+   }
+  },
+  "round": {
+   "glb": "round.glb",
+   "regions": "round-regions.png",
+   "size": 2048,
+   "island": [
+    0.8,
+    0.8,
+    1.0,
+    1.0
+   ],
+   "island_m": 0.475,
+   "anchor": [
+    0.5014,
+    0.6045
+   ],
+   "colours": {
+    "skin": [
+     0.886,
+     0.835,
+     0.761
+    ],
+    "hair": [
+     0.08,
+     0.08,
+     0.092
+    ],
+    "trunks": [
+     0.02,
+     0.22,
+     0.69
+    ]
+   },
+   "belly": 0.46,
+   "face": "mochi",
+   "fit": {
+    "height": 1.6994913816452026,
+    "head": {
+     "centre": [
+      -0.0006361185456626117,
+      0.021688704536063596,
+      1.4503363800048819
+     ],
+     "radius": 0.25068148142177327,
+     "top_z": 1.635336380004878
+    },
+    "topknot": {
+     "base_radius": 0.07351698068517874,
+     "top_z": 1.6994913816452026
+    },
+    "belt": {
+     "z": 0.55725341796875,
+     "front_y": -0.2960793375968933,
+     "waist_radius": 0.372412934907774
+    },
+    "sockets": [
+     "socket_head_top",
+     "socket_belt",
+     "socket_hand_l",
+     "socket_hand_r"
+    ],
+    "note": "metres, Blender body space (z up, -y is the front); glTF swaps to y up, z = -y"
+   }
+  },
+  "tall": {
+   "glb": "tall.glb",
+   "regions": "tall-regions.png",
+   "size": 2048,
+   "island": [
+    0.8,
+    0.8,
+    1.0,
+    1.0
+   ],
+   "island_m": 0.371,
+   "anchor": [
+    0.5041,
+    0.6521
+   ],
+   "colours": {
+    "skin": [
+     0.816,
+     0.723,
+     0.545
+    ],
+    "hair": [
+     0.08,
+     0.08,
+     0.092
+    ],
+    "trunks": [
+     0.02,
+     0.22,
+     0.69
+    ]
+   },
+   "belly": 0.37,
+   "face": "crane",
+   "fit": {
+    "height": 1.69943368434906,
+    "head": {
+     "centre": [
+      0.0035030609598446093,
+      0.016233163706898125,
+      1.4494809246063225
+     ],
+     "radius": 0.21955769396392133,
+     "top_z": 1.614480924606319
+    },
+    "topknot": {
+     "base_radius": 0.0766463321090433,
+     "top_z": 1.69943368434906
+    },
+    "belt": {
+     "z": 0.6626012897491456,
+     "front_y": -0.22432896494865417,
+     "waist_radius": 0.28451840482366825
+    },
+    "sockets": [
+     "socket_head_top",
+     "socket_belt",
+     "socket_hand_l",
+     "socket_hand_r"
+    ],
+    "note": "metres, Blender body space (z up, -y is the front); glTF swaps to y up, z = -y"
+   }
+  }
+ }
+}

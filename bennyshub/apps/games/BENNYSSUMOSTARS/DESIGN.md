@@ -12,7 +12,7 @@ This file is the source of truth for the game. Update it when a decision changes
 | --- | --- | --- |
 | M0 | This file; match rules (`js/core`); rule tests and the press-counting bot | **Done 2026-11-22** |
 | M1 | Greybox playable match: menus, settings, pause, exit, both switch modes, both Power settings | **Built 2026-11-22; waiting for Bryan and Ben to play it** |
-| M2 | Character pipeline trial, then the player wrestler and two opponents in final style | **Player body H-10 accepted and in the game 2026-12-02**; stays in the hub repo (finals only); opponents to come |
+| M2 | Character pipeline trial, then the player wrestler and two opponents in final style | Player body H-10 accepted 2026-12-02; opponents Mochi and Crane built; all three repainted clean toon; rebuilt for customization; all three in the game. **Done 2026-12-02** (Bryan accepted) |
 | M3 | Tournament loop, money, mini-game frame, Chanko Feast, Smash It | Not started |
 | M4 | Shop, cosmetics, create-your-wrestler; Big Lift, Salt Toss, Stomp Along | Not started |
 | M5 | Full cast, arena art, sound, How to Play, graphics quality, balance | Not started |
@@ -166,6 +166,24 @@ All five share one frame: intro card, rounds, result card, payout.
 - Save keys: `sumostars:v1` (progress, with `wrestlers` as a list and `active`) and
   `sumostars:settings:v1`. Saved as play happens. Reset Progress takes two selects.
 
+## Customization (decided by Bryan, 2026-12-02)
+
+Create-your-wrestler and the shop (M4) both show choices live on the wrestler, so the models are built for it
+from the start:
+
+- **Three builds** on the one skeleton: Standard (the player body), Round (Mochi's) and Tall (Crane's). The
+  player picks one in create-your-wrestler; opponents use them too, told apart by skin, face, hair and belt.
+- **Clean toon paint** (flat colours, faces drawn as clean shapes; Bryan rejected the paint sampled from the
+  concept as a final product). Each model ships a **region map** (skin, hair, trunks) instead of fixed colours,
+  so skin tone, hair colour and belt colour or pattern are painted exactly by the game.
+- **Faces are drawn by the game** from shape files (eyes, brows, mouth, blush) onto a flat face area of the
+  texture. Face choices and Face shop items (face paint, marks) are more shapes on the same layer.
+- **The topknot is a separate piece** on the head: Hair items replace it, Headwear hides it, so hats never
+  clip through it.
+- **Fit points in every model** (head top and size, belt front, palms) place Headwear, the Ceremony Apron and
+  Salt on any build. The apron is fitted per build and worn only in the entrance and win poses.
+- Shop categories stay as listed above: Belt, Hair, Headwear, Face, Ceremony Apron, Entrance, Salt.
+
 ## Tone
 
 Celebratory and respectful. Wrestlers are athletes with playful ring names and personalities. No
@@ -249,7 +267,8 @@ the code's MIT licence. A Japanese speaker checks the call script and pronunciat
 | `js/core/words.js` | Rule results to short spoken lines |
 | `js/settings.js` | The game's own settings and saved progress |
 | `js/sound.js` | SafeAudio effects; speech helpers over the Hub voice manager |
-| `js/world.js` | three.js ring and greybox wrestlers; shows what the rules decided |
+| `js/world.js` | three.js ring; the real wrestlers (three builds, painted from region maps, faces drawn) and the greybox fallback; shows what the rules decided |
+| `models/` | `<build>.glb`, `<build>-regions.png`, `builds.json`, `faces.json`, `poses.json` (written by `Assets/tools/blender/export_game.py`) |
 | `js/input.js` | Switch input: shared choice scan, plus the meter press |
 | `js/ui.js` | Screens, the match bar, settings rows |
 | `js/game.js` | Match flow: intro, choose, meter, resolve, over, paused |
@@ -455,3 +474,28 @@ Bryan: little urgency, get the quality up; take what was learned and try a new c
   if recorded voices (M7) push the game toward 100 MB.
 - Offline manifest: not regenerated on this branch (the game is unlisted until M6; regenerating on this Windows
   checkout rewrites every entry because of line endings). Regenerate at M6 from a clean checkout.
+
+### Models rebuilt for customization; all three builds in the game (2026-12-02)
+
+What Bryan decided in "Customization" is now in the models and the loader (Bryan accepted the result, 2026-12-02):
+
+- **Three builds** in `models/`: `standard.glb` (H-10, the player), `round.glb` (Mochi M-02), `tall.glb`
+  (Crane C-02), ~1.4-1.6 MB each. `models/wrestler.glb` is gone. Opponents name a build in `LOOKS` (`world.js`):
+  Mochi and Drum round, Crane and Tsunami tall, Kettle standard. The poses (authored on standard) play on all three
+  (one skeleton); spacing adds each build's belly size (standard 0.41 m, round 0.46, tall 0.37 from the centre line).
+- **Region map** `<build>-regions.png`: R trunks, G hair, soft edges. The game paints skin, belt and hair
+  colours from `LOOKS` (`textureFor`): no more guessing colours from the picture.
+- **Face island**: the front of the head has its own square of the texture (top-right fifth), projected
+  straight from the front. `models/faces.json` holds every face as shapes in metres from the nose, so any face
+  goes on any build; `builds.json` says where each build's nose is on its island. The game draws the face
+  (`paintFace`: blush, mouth, brows, eyes with optional white and lid, highlight), as the Blender tools draw it.
+- **Topknot** is its own primitive (material `Topknot`); `look.topknot = false` hides it, and the skull underneath
+  is closed and rounded. Wrestler objects expose `topknot` and `socket(name)`: `head_top`, `belt`, `hand_l`,
+  `hand_r` (bones that pose with the body). `builds.json` `fit` has head size, knot base, belt height and waist.
+- Made by `Assets/tools/blender`: `game_parts.py` (topknot, sockets, fit; now step 4c of `make_body.sh`),
+  `paint_texture.py style=toon` (face island, region map, paint.json, two materials), `export_game.py` (copies
+  the builds in and writes `builds.json` and `faces.json`).
+- Open: a face from another build is placed by its nose and kept at its real size; it fits well enough on these
+  three heads, but M4 face choices may need per-build nudges. Nothing uses the sockets yet (Headwear, Apron and
+  Salt are M4).
+
