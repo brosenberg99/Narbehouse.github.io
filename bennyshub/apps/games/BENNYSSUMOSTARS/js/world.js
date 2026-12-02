@@ -3,8 +3,8 @@
    resolves a promise when the showing is done. If WebGL is missing (a test page, an old device) every
    call still works and resolves at once, so the game is playable from its text and speech alone.
 
-   The wrestlers here are greybox figures. The real characters (M2) replace makeWrestler() and keep
-   its interface: { group, setPose(name), tip, out, update(dt) }. */
+   The real wrestlers (M2, makeRealWrestler) load from models/; the greybox figures (makeWrestler) stand in
+   until they arrive or when they cannot. Both keep one interface: { group, setPose(name), snap, tip, out, update(dt) }. */
 window.SUMO = window.SUMO || {};
 
 SUMO.world = (function () {
@@ -130,6 +130,155 @@ SUMO.world = (function () {
     return self;
   }
 
+  // ---- the real wrestler (M2) ---------------------------------------------------------------------
+  /* Built in Blender (D:\Projects\Assets\tools\blender\make_body.sh -> body H-10) and posed there:
+     models/wrestler.glb is the skinned body, models/poses.json each pose as a turn per bone, applied on top of the
+     bone's rest turn. The helper bones (knee, hip, elbow, wrist, shoulder) are in the poses at half their driver's
+     turn, so playing a pose drives them too. If the model cannot load (no GLTFLoader, opened from a file, a test
+     page) the greybox wrestler is used instead. */
+  const MODEL_SCALE = 1.3;     // the Blender body is 1.7 m; the ring was laid out for greybox figures ~2.2 m tall
+  // game pose -> Blender pose. idle has none: it is 35% of the way to the starting crouch.
+  const POSE_OF = { idle: 'crouch', grapple: 'grapple', push: 'push', throw: 'throw', side: 'sidestep',
+                    reel: 'driven', cheer: 'win' };
+  const POSE_AMOUNT = { idle: 0.35 };
+  // half the distance between the two wrestlers' centres in each pose (Blender metres; poses.json duos: grapple
+  // 0.82 apart, push 0.98). Apart, a little further.
+  const HALF_GAP = { idle: 0.55, grapple: 0.41, push: 0.49, throw: 0.46, side: 0.46, reel: 0.49, cheer: 0.6 };
+  let MODEL = null;            // { scene, poses, floors, baseSkin, baseBelt }
+
+  function loadModel() {
+    const Loader = T && T.GLTFLoader, Utils = T && T.SkeletonUtils;
+    if (!Loader || !Utils || location.protocol === 'file:') return Promise.resolve(null);
+    const gltf = new Promise(function (ok, no) { new Loader().load('models/wrestler.glb', ok, undefined, no); });
+    const poses = fetch('models/poses.json').then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
+    return Promise.all([gltf, poses]).then(function (got) {
+      const scene3 = got[0].scene, P = got[1].poses;
+      MODEL = { scene: scene3, poses: P, floors: {} };
+      // where the feet (or seat) are in every pose: posed once here, so a crouch sits on the ring, not in it
+      const probe = Utils.clone(scene3);
+      const bones = boneTable(probe);
+      Object.keys(POSE_OF).forEach(function (g) {
+        applyPose(bones, P[POSE_OF[g]].rotations, POSE_AMOUNT[g] || 1);
+        probe.updateMatrixWorld(true);
+        const box = new T.Box3();
+        probe.traverse(function (o) { if (o.isSkinnedMesh) box.expandByObject(o, true); });
+        MODEL.floors[g] = box.min.y;
+      });
+      // the painted skin and trunks colours, to recolour opponents
+      let img = null;
+      scene3.traverse(function (o) { if (o.isMesh && o.material && o.material.map && !img) img = o.material.map.image; });
+      MODEL.image = img;
+      return MODEL;
+    }).catch(function (e) {
+      console.warn('[sumo] Wrestler model not loaded; using greybox figures.', e && e.message);
+      MODEL = null;
+      return null;
+    });
+  }
+
+  function boneTable(root) {
+    const out = {};
+    root.traverse(function (o) { if (o.isBone) out[o.name] = { bone: o, rest: o.quaternion.clone() }; });
+    return out;
+  }
+  // set every bone to rest x (pose turn, `amount` of the way from no turn)
+  const _q = T ? new T.Quaternion() : null, _id = T ? new T.Quaternion() : null;
+  function applyPose(bones, rot, amount) {
+    Object.keys(bones).forEach(function (n) {
+      const b = bones[n], q = rot && rot[n];
+      b.bone.quaternion.copy(b.rest);
+      if (q) { _q.set(q[1], q[2], q[3], q[0]); if (amount < 1) _q.copy(_id).slerp(_q, amount); b.bone.quaternion.multiply(_q); }
+    });
+  }
+
+  // One texture per look: the painted body with this wrestler's skin tone and belt colour.
+  const lookTextures = {};
+  function textureFor(look, key) {
+    if (lookTextures[key]) return lookTextures[key];
+    const img = MODEL.image;
+    const c = document.createElement('canvas');
+    c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0);
+    if (key !== 'you') {
+      const d = g.getImageData(0, 0, c.width, c.height), px = d.data;
+      const skin = new T.Color(look.skin), belt = new T.Color(look.belt);
+      const SKIN0 = [214, 176, 125], BELT0 = 0.30;          // the painted skin (sRGB) and trunks brightness
+      const sk = [skin.r * 255 / SKIN0[0], skin.g * 255 / SKIN0[1], skin.b * 255 / SKIN0[2]];
+      for (let i = 0; i < px.length; i += 4) {
+        const r = px[i], gg = px[i + 1], b = px[i + 2];
+        if (b > r + 40) {                                   // trunks: this wrestler's belt colour, same shading
+          const k = ((r + gg + b) / 765) / BELT0;
+          px[i] = Math.min(255, belt.r * 255 * k); px[i + 1] = Math.min(255, belt.g * 255 * k); px[i + 2] = Math.min(255, belt.b * 255 * k);
+        } else if (r > b + 25 && r + gg + b > 200) {        // skin (not hair, eyes or brows): this wrestler's tone
+          px[i] = Math.min(255, r * sk[0]); px[i + 1] = Math.min(255, gg * sk[1]); px[i + 2] = Math.min(255, b * sk[2]);
+        }
+      }
+      g.putImageData(d, 0, 0);
+    }
+    const tex = new T.CanvasTexture(c);
+    tex.flipY = false;                                      // glTF textures are not flipped
+    if ('colorSpace' in tex) tex.colorSpace = T.SRGBColorSpace;
+    lookTextures[key] = tex;
+    return tex;
+  }
+
+  // The real wrestler: same interface as the greybox one. Faces +x with its feet at y = 0.
+  function makeRealWrestler(look, key) {
+    const group = new T.Group();
+    const body = new T.Group();           // sways and tips over, pivoting at the feet, as the greybox does
+    group.add(body);
+    const root = T.SkeletonUtils.clone(MODEL.scene);
+    root.rotation.y = Math.PI / 2;        // the model faces +z; the world wants +x
+    root.scale.setScalar(MODEL_SCALE);
+    body.add(root);
+    const mat = new T.MeshToonMaterial({ map: textureFor(look, key), gradientMap: ramp });
+    root.traverse(function (o) {
+      if (o.isMesh) { o.material = mat; o.frustumCulled = false; }   // a skinned body moves outside its rest box
+    });
+    const bones = boneTable(root);
+    const names = Object.keys(bones);
+    const cur = {}, want = {};
+    names.forEach(function (n) { cur[n] = bones[n].rest.clone(); want[n] = bones[n].rest.clone(); });
+    let floorNow = 0, floorWant = 0, gapNow = HALF_GAP.idle, gapWant = HALF_GAP.idle;
+    const self = {
+      group, wobble: 0, tip: 0, out: 0, seed: Math.random() * 10, real: true,
+      get gap() { return gapNow * MODEL_SCALE; },
+      setPose: function (name) {
+        const g = POSE_OF[name] ? name : 'idle';
+        const rot = MODEL.poses[POSE_OF[g]].rotations, amount = POSE_AMOUNT[g] || 1;
+        names.forEach(function (n) {
+          const q = rot[n];
+          want[n].copy(bones[n].rest);
+          if (q) { _q.set(q[1], q[2], q[3], q[0]); if (amount < 1) _q.copy(_id).slerp(_q, amount); want[n].multiply(_q); }
+        });
+        floorWant = MODEL.floors[g] || 0;
+        gapWant = HALF_GAP[g] || HALF_GAP.idle;
+        self.pose = name;
+      },
+      snap: function () {
+        names.forEach(function (n) { cur[n].copy(want[n]); });
+        floorNow = floorWant; gapNow = gapWant;
+      },
+      update: function (dt) {
+        const k = Math.min(1, dt * 7);
+        names.forEach(function (n) { cur[n].slerp(want[n], k); bones[n].bone.quaternion.copy(cur[n]); });
+        floorNow += (floorWant - floorNow) * k;
+        gapNow += (gapWant - gapNow) * k;
+        root.position.y = -floorNow * MODEL_SCALE;
+        const t = clockT + self.seed;
+        const breath = Math.sin(t * 2.1) * 0.008;
+        const sway = Math.sin(t * 3.3) * 0.05 * self.wobble;
+        body.rotation.z = -sway + self.tip * 1.45;          // tipping over goes backwards
+        body.rotation.x = self.tip * 0.25;
+        body.scale.y = 1 + breath;
+      },
+    };
+    self.setPose('idle');
+    self.snap();
+    return self;
+  }
+
   function buildRing() {
     // Clay platform, straw rope, start lines, and a soft backdrop.
     const clay = new T.Mesh(new T.CylinderGeometry(5.6, 6.1, 0.7, 48), toon(0xd9b98a));
@@ -189,6 +338,8 @@ SUMO.world = (function () {
     setFighters('mochi');
     last = performance.now();
     requestAnimationFrame(frame);
+    // the real wrestlers arrive when the model has loaded; until then (or if it never does) the greybox plays
+    loadModel().then(function (m) { if (m && !tweens.length) setFighters(oppNow); });
     return true;
   }
 
@@ -206,11 +357,13 @@ SUMO.world = (function () {
 
   // ---- showing a bout ---------------------------------------------------------------------------
 
+  let oppNow = 'mochi';
   function setFighters(oppId) {
     if (!ok) return;
+    oppNow = LOOKS[oppId] ? oppId : 'mochi';
     [you, opp].forEach(function (w) { if (w) scene.remove(w.group); });
-    you = makeWrestler(LOOKS.you);
-    opp = makeWrestler(LOOKS[oppId] || LOOKS.mochi);
+    you = MODEL ? makeRealWrestler(LOOKS.you, 'you') : makeWrestler(LOOKS.you);
+    opp = MODEL ? makeRealWrestler(LOOKS[oppNow], oppNow) : makeWrestler(LOOKS[oppNow]);
     opp.group.rotation.y = Math.PI;               // faces the player
     scene.add(you.group, opp.group);
     tweens.length = 0;
@@ -223,8 +376,10 @@ SUMO.world = (function () {
     // While they wait for the player's pick the two strain against each other: one slow sway, shared, so
     // they move as a pair and stay in contact.
     const x = shownPos * STEP + Math.sin(clockT * 1.25) * 0.07 * locked;
-    you.group.position.set(x - GAP - you.out, -you.out * 0.28, 0);
-    opp.group.position.set(x + GAP + opp.out, -opp.out * 0.28, 0);
+    // real wrestlers stand as close as their poses were authored (bellies meet); greybox ones at GAP
+    const gy = you.real ? you.gap : GAP, go = opp.real ? opp.gap : GAP;
+    you.group.position.set(x - gy - you.out, -you.out * 0.28, 0);
+    opp.group.position.set(x + go + opp.out, -opp.out * 0.28, 0);
   }
 
   function tween(ms, fn) {

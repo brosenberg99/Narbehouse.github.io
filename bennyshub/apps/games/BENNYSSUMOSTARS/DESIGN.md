@@ -12,7 +12,7 @@ This file is the source of truth for the game. Update it when a decision changes
 | --- | --- | --- |
 | M0 | This file; match rules (`js/core`); rule tests and the press-counting bot | **Done 2026-11-22** |
 | M1 | Greybox playable match: menus, settings, pause, exit, both switch modes, both Power settings | **Built 2026-11-22; waiting for Bryan and Ben to play it** |
-| M2 | Character pipeline trial, then the player wrestler and two opponents in final style | Not started |
+| M2 | Character pipeline trial, then the player wrestler and two opponents in final style | **Player body H-10 accepted and in the game 2026-12-02**; stays in the hub repo (finals only); opponents to come |
 | M3 | Tournament loop, money, mini-game frame, Chanko Feast, Smash It | Not started |
 | M4 | Shop, cosmetics, create-your-wrestler; Big Lift, Salt Toss, Stomp Along | Not started |
 | M5 | Full cast, arena art, sound, How to Play, graphics quality, balance | Not started |
@@ -432,3 +432,26 @@ Bryan: little urgency, get the quality up; take what was learned and try a new c
 - Contact spots are now named places found on the loaded body, so the pose tables carry to the rest of the cast.
 - Open on this body: hard seam at the outer hip in deep bends; fingers are still fused; stomp and fall poses
   were tuned for the first body's limits and could now go further.
+
+### New body pipeline and the first real wrestler in the game (2026-12-02)
+
+- The body is now built by one command, `Assets/tools/blender/make_body.sh` (MakeHuman trunk and limbs wrapped
+  onto the sculpt, the sculpt's own head, hands and feet stitched on, nose from the concept, cleanup, helper bones,
+  trunk relax, texture, automatic rig score, poses). Tools are in git (local repo in `Assets/tools/blender`).
+  Bryan accepted body **H-10** (`Assets/sumo-stars/lab/hybrid/H-10`).
+- In the game: `models/wrestler.glb` (H-10, 1.8 MB with its texture) and `models/poses.json` (every pose as a
+  turn per bone, helper bones included at half their driver, so the game drives them by playing the pose).
+  `js/world.js` `makeRealWrestler()` keeps the greybox interface; the greybox still plays when the model cannot
+  load (no WebGL, opened from a file, a test page). Opponents reuse the body with their own skin tone and belt
+  colour (texture recoloured at load). Toon shading, as the rest of the ring. Bodies stand as close as the
+  poses were authored (bellies meet), not at the greybox spacing.
+- Game pose -> Blender pose: idle = 35% of the crouch, grapple, push, throw, side = sidestep, reel = driven,
+  cheer = win. The bout's falls still use the greybox tip-over; the authored fall and thrown poses are not yet used.
+- Open: the game pairs poses that were not authored together (a grapple against a push tell), so heads can
+  touch; opponent skin tones are a straight recolour; the model is not committed yet (see below).
+- **Repo decision (Bryan, 2026-12-02): stay in the hub repo, commit finals only.** Ari's own-repo route makes a
+  game online-only (no offline play for Ben) and is meant for games over ~100 MB; Sumo Stars is ~3 MB. Only
+  ACCEPTED models are committed to `models/`; trial bodies stay in `Assets/sumo-stars/lab` (outside git). Revisit
+  if recorded voices (M7) push the game toward 100 MB.
+- Offline manifest: not regenerated on this branch (the game is unlisted until M6; regenerating on this Windows
+  checkout rewrites every entry because of line endings). Regenerate at M6 from a clean checkout.

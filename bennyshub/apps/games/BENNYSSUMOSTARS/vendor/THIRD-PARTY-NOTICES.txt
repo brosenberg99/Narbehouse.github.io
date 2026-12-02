@@ -7,3 +7,8 @@ three.min.js
   NARBE Animal Friends (vendor/three.min.js).
 
 The file is not modified. See the project for its full license text.
+
+three-addons.js
+  GLTFLoader + SkeletonUtils from three.js r155 (MIT License, three.js authors), bundled
+  for the UMD build (attaches THREE.GLTFLoader and THREE.SkeletonUtils).
+  Byte-identical to Benny's Sphere Splash js/vendor/three-addons.js. Not modified.

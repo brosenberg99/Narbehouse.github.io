@@ -5334,3 +5334,15 @@ Verification, all in Node and Windows System.Speech (no browser):
 - Each build's real `platform.js` + `voice-manager.js` in a vm with a fake speech engine: "NARBE Pet Pals", "Welcome to the NARBE Pet Pals Rescue.", "narbe house", "Narbe Racer", "NARBE's games", "NARBE." and "NARBE KART" reach the engine as "narby …" through the voice manager on both builds and through `NarbePlatform.speech` on the website; "NARBEPETPALS" and "Benny Says" are unchanged. On the PC, speech that calls `NarbePlatform.speech` directly (for example Ben's Food Court's `js/audio.js`) still sends "NARBE" unchanged, as it did after this morning's update; not changed here.
 - Those exact output strings spoken by Microsoft David, Zira, Mark, Hazel, Susan and George: "narby" is said as NAR-bee every time.
 - Not run in a browser, in Electron or on a device.
+
+### 2026-12-02 — Benny's Sumo Stars: the first real wrestler model replaces the greybox figures
+
+Scope: Bryan accepted the player body built by the new Blender pipeline (body H-10) and asked to put it in the game. The game is still unlisted (no games.json entry) until M6. Decision: the game stays in this repo and only accepted models are committed; trial bodies stay outside git (own-repo route not taken: it would make the game online-only, and the game is ~3 MB).
+
+- `bennyshub/apps/games/BENNYSSUMOSTARS/models/wrestler.glb` (1.8 MB, skinned body with its texture) and `models/poses.json` (each pose as a turn per bone, helper bones included).
+- `js/world.js`: `makeRealWrestler()` loads the model with three.js's GLTFLoader, plays the poses (eased per bone), stands each pose on the ring, recolours skin and belt per opponent, toon shading; the greybox figures stay as the fallback when the model cannot load (no WebGL, file:// or a failed load). Real wrestlers stand as close as the poses were authored.
+- `vendor/three-addons.js` (GLTFLoader + SkeletonUtils, three.js r155, MIT; byte-identical to Sphere Splash's copy) and its line in `vendor/THIRD-PARTY-NOTICES.txt`; `index.html` loads it after three.min.js.
+- `DESIGN.md`: M2 status and notes.
+- Offline manifest not regenerated: the game is unlisted, and regenerating on this Windows checkout rewrote every entry (line endings). To do at M6 from a clean checkout.
+
+Verification: played a bout against Thunder Drum in Chrome through Playwright from the local preview server (model loaded, recoloured opponent, idle, grapple, tell, side-step, return to the clinch; no console errors). Rule tests: 23 pass (bout 15, meter 4, words 4); press bot runs. DOM smoke test not run (needs a jsdom 24 install). Not run on a device or in Electron. Electron port: not needed yet (game not in the PC Hub).
