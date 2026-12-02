@@ -465,7 +465,7 @@ Bryan: little urgency, get the quality up; take what was learned and try a new c
   colour (texture recoloured at load). Toon shading, as the rest of the ring. Bodies stand as close as the
   poses were authored (bellies meet), not at the greybox spacing.
 - Game pose -> Blender pose: idle = 35% of the crouch, grapple, push, throw, side = sidestep, reel = driven,
-  cheer = win. The bout's falls still use the greybox tip-over; the authored fall and thrown poses are not yet used.
+  cheer = win, fall, thrown, lunge. (The falls used the greybox tip-over at first; see "M2 finish" below.)
 - Open: the game pairs poses that were not authored together (a grapple against a push tell), so heads can
   touch; opponent skin tones are a straight recolour; the model is not committed yet (see below).
 - **Repo decision (Bryan, 2026-12-02): stay in the hub repo, commit finals only.** Ari's own-repo route makes a
@@ -498,4 +498,15 @@ What Bryan decided in "Customization" is now in the models and the loader (Bryan
 - Open: a face from another build is placed by its nose and kept at its real size; it fits well enough on these
   three heads, but M4 face choices may need per-build nudges. Nothing uses the sockets yet (Headwear, Apron and
   Salt are M4).
+
+### M2 finish: the models' own falls, heads kept apart (2026-12-02)
+
+- **Endings use the authored poses** (real models only; the greybox still tips over). A bout lost by a fall:
+  the loser sits down hard (`fall`), sliding back a little. Out of the ring: thrown out = `thrown` (stumbling),
+  slip past = `lunge` (overreaching past the side-step), push out and the Final Drive = `driven`.
+- **Heads never pass through each other.** The tell and the exchange pair poses that were not authored together
+  (a grapple against a push tell, a push against a throw). At load the game measures each build's head centre in
+  every pose (`fit.json` head centre riding on the head bone); each frame, if the two heads would be closer than
+  their sizes allow, the wrestlers ease that much further apart (`headShortfall`, `sepNow` in `world.js`).
+  Authored pairs already keep their heads apart, so their spacing is unchanged.
 

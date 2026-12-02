@@ -147,12 +147,13 @@ SUMO.world = (function () {
   const MODEL_SCALE = 1.3;     // the Blender body is 1.7 m; the ring was laid out for greybox figures ~2.2 m tall
   // game pose -> Blender pose. idle has none: it is 35% of the way to the starting crouch.
   const POSE_OF = { idle: 'crouch', grapple: 'grapple', push: 'push', throw: 'throw', side: 'sidestep',
-                    reel: 'driven', cheer: 'win' };
+                    reel: 'driven', cheer: 'win', fall: 'fall', thrown: 'thrown', lunge: 'lunge' };
   const POSE_AMOUNT = { idle: 0.35 };
   // half the distance between the two wrestlers' centres in each pose, for two standard builds (Blender metres;
   // poses.json duos: grapple 0.82 apart, push 0.98). Apart, a little further. Other builds add the difference in
   // belly size (BELLY0 is the standard build's).
-  const HALF_GAP = { idle: 0.55, grapple: 0.41, push: 0.49, throw: 0.46, side: 0.46, reel: 0.49, cheer: 0.6 };
+  const HALF_GAP = { idle: 0.55, grapple: 0.41, push: 0.49, throw: 0.46, side: 0.46, reel: 0.49, cheer: 0.6,
+                     fall: 0.6, thrown: 0.46, lunge: 0.46 };
   const BELLY0 = 0.41;
   let MODEL = null;            // { builds: {name: {scene, floors, regions, info}}, poses, faces }
 
@@ -178,12 +179,21 @@ SUMO.world = (function () {
           // where the feet (or seat) are in every pose: posed once here, so a crouch sits on the ring, not in it
           const probe = Utils.clone(scene3);
           const bones = boneTable(probe);
+          // the head's centre (fit.json, Blender z up -> glTF y up, z = -y) as a point riding on the head bone
+          const hc = infos[n].fit.head.centre, head = bones.head && bones.head.bone;
+          probe.updateMatrixWorld(true);
+          const onHead = head ? head.worldToLocal(new T.Vector3(hc[0], hc[2], -hc[1])) : null;
+          b.heads = {};
           Object.keys(POSE_OF).forEach(function (g) {
             applyPose(bones, P[POSE_OF[g]].rotations, POSE_AMOUNT[g] || 1);
             probe.updateMatrixWorld(true);
             const box = new T.Box3();
             probe.traverse(function (o) { if (o.isSkinnedMesh) box.expandByObject(o, true); });
             b.floors[g] = box.min.y;
+            if (onHead) {                                     // forward (+z), up (+y, from the floor), side (+x)
+              const w = head.localToWorld(onHead.clone());
+              b.heads[g] = { f: w.z, h: w.y - box.min.y, l: w.x };
+            }
           });
           builds[n] = b;
         });
@@ -316,10 +326,15 @@ SUMO.world = (function () {
     const names = Object.keys(bones);
     const cur = {}, want = {};
     names.forEach(function (n) { cur[n] = bones[n].rest.clone(); want[n] = bones[n].rest.clone(); });
-    let floorNow = 0, floorWant = 0, gapNow = HALF_GAP.idle + belly, gapWant = HALF_GAP.idle + belly;
+    let floorNow = 0, floorWant = 0, gapNow = HALF_GAP.idle + belly, gapWant = HALF_GAP.idle + belly, poseKey = 'idle';
     const self = {
       group, wobble: 0, tip: 0, out: 0, seed: Math.random() * 10, real: true,
       get gap() { return gapNow * MODEL_SCALE; },
+      // where its head is in the pose it is going to (game metres, from its feet, facing the other wrestler)
+      get head() {
+        const h = build.heads[poseKey] || build.heads.idle;
+        return h && { f: h.f * MODEL_SCALE, h: h.h * MODEL_SCALE, l: h.l * MODEL_SCALE, r: build.info.fit.head.radius * MODEL_SCALE };
+      },
       build: build.info, topknot: topknot,
       // an attachment point that poses with the body: head_top, belt, hand_l, hand_r (see builds.json fit)
       socket: function (name) { const s = bones['socket_' + name]; return s ? s.bone : null; },
@@ -332,6 +347,7 @@ SUMO.world = (function () {
           if (q) { _q.set(q[1], q[2], q[3], q[0]); if (amount < 1) _q.copy(_id).slerp(_q, amount); want[n].multiply(_q); }
         });
         floorWant = build.floors[g] || 0;
+        poseKey = g;
         gapWant = (HALF_GAP[g] || HALF_GAP.idle) + belly;
         self.pose = name;
       },
@@ -451,12 +467,27 @@ SUMO.world = (function () {
     place();
   }
 
+  // Two poses that were not authored as a pair (a grapple against a push tell, a push against a throw) can bring
+  // the heads together. Measured per build and pose at load (head centre and size), the extra distance that keeps
+  // the heads apart is added to the spacing, eased so the wrestlers shuffle apart rather than jump.
+  let sepNow = 0;
+  function headShortfall() {
+    if (!you.real || !opp.real) return 0;
+    const a = you.head, b = opp.head;
+    if (!a || !b) return 0;
+    const R = 0.95 * (a.r + b.r);
+    const dh = a.h - b.h, dl = a.l + b.l;               // the opponent is turned round: its side is mirrored
+    const across = Math.sqrt(Math.max(0, R * R - dh * dh - dl * dl));
+    // centres are you.gap + opp.gap apart; the heads are (that - a.f - b.f) apart along the ring
+    return Math.max(0, a.f + b.f + across - (you.gap + opp.gap));
+  }
+
   function place() {
     // While they wait for the player's pick the two strain against each other: one slow sway, shared, so
     // they move as a pair and stay in contact.
     const x = shownPos * STEP + Math.sin(clockT * 1.25) * 0.07 * locked;
     // real wrestlers stand as close as their poses were authored (bellies meet); greybox ones at GAP
-    const gy = you.real ? you.gap : GAP, go = opp.real ? opp.gap : GAP;
+    const gy = you.real ? you.gap + sepNow / 2 : GAP, go = opp.real ? opp.gap + sepNow / 2 : GAP;
     you.group.position.set(x - gy - you.out, -you.out * 0.28, 0);
     opp.group.position.set(x + go + opp.out, -opp.out * 0.28, 0);
   }
@@ -508,9 +539,19 @@ SUMO.world = (function () {
       const winner = res.over.winner === 'you' ? you : opp;
       const loser = res.over.winner === 'you' ? opp : you;
       winner.setPose('cheer');
-      loser.setPose('reel');
       loser.wobble = 0;
       const goesOut = res.over.how !== 'fall';
+      if (loser.real) {
+        // the models' own poses: down on the seat for a fall; out of the ring stumbling from a throw, overreaching
+        // past a side-step, or driven back by a push (and the Final Drive)
+        const t = res.over.technique;
+        loser.setPose(!goesOut ? 'fall' : t === 'throwOut' ? 'thrown' : t === 'slipOut' ? 'lunge' : 'reel');
+        return tween(850, function (k) {
+          loser.out = ease(k) * (goesOut ? 1.9 : 0.35);
+          place();
+        });
+      }
+      loser.setPose('reel');
       return tween(850, function (k) {
         const e = ease(k);
         loser.tip = e;
@@ -521,6 +562,7 @@ SUMO.world = (function () {
   }
 
   function reset(oppId) {
+    sepNow = 0;
     setFighters(oppId);
   }
 
@@ -539,6 +581,7 @@ SUMO.world = (function () {
       if (k >= 1) { tweens.splice(i, 1); tw.resolve(); }
     }
     locked += (lockWant - locked) * Math.min(1, dt * 5);
+    sepNow += (headShortfall() - sepNow) * Math.min(1, dt * 6);
     if (!tweens.length) place();
     you.update(dt);
     opp.update(dt);

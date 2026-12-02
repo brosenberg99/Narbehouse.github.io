@@ -5362,3 +5362,23 @@ Scope: Bryan rejected the sampled paint as a final look and chose a clean toon r
 - `DESIGN.md`: M2 status; Customization section; notes on the rebuild; code layout.
 
 Verification: played a bout against Mochi Mountain (round build) in Chrome through Playwright from a local server, and checked Crane (tall) against the player. Builds, colours and drawn faces were correct, the grapple stood belly to belly, and there were no console errors. All three GLBs were checked for both materials and all four sockets. Rule tests and the press bot pass. The DOM smoke test was not run (it needs jsdom 24). Not run on a device or in Electron. Electron port: not needed yet (the game is not in the PC Hub).
+
+### 2026-12-02 — Benny's Sumo Stars: M2 finish (the models' own falls, heads kept apart)
+
+Scope: Bryan asked to finish the M2 leftovers. This covers the falls and the head spacing.
+
+- `js/world.js` (real models only; the greybox fallback is unchanged):
+  - A bout lost by a fall plays the authored `fall` pose (sitting down hard).
+  - A ring-out plays `thrown` (Throw Out), `lunge` (Slip Past) or `driven` (Push Out, Final Drive) as the loser slides out.
+  - Wrestlers ease further apart whenever two poses that were not authored together would put their heads through each other. The check uses each build's head centre per pose, measured once at load.
+- `DESIGN.md`: notes on the M2 finish.
+
+Verification:
+- In Chrome through Playwright from a local server, `SUMO.world` was driven through:
+  - the three tells (against Mochi);
+  - an unpaired exchange (push against throw);
+  - all four endings (against Crane).
+
+  Heads met without passing through, each ending played its pose, and there were no console errors.
+- Rule tests pass.
+- Not run on a device or in Electron. Electron port: not needed yet.
