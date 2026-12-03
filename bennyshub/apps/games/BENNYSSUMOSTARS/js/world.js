@@ -35,6 +35,7 @@ SUMO.world = (function () {
   let locked = 0, lockWant = 0;     // 0 = apart, 1 = locked in a grapple (eased)
   const tweens = [];
   let last = 0, clockT = 0;
+  let shuffle = 0, shuffleWant = 0;  // the side-step tell's foot-to-foot shuffle (eased 0..1)
   let orbit = 0;                    // the pair's turn round the clash point (radians), left where a circle ends
   let mode = 'ring';                // 'ring' (a bout) or 'train' (a training mini-game: the player alone with props)
 
@@ -498,6 +499,10 @@ SUMO.world = (function () {
     opp.group.position.set(x + go + opp.out - opp.fwd, 0, opp.dz);
     you.group.rotation.y = you.yaw;
     opp.group.rotation.y = Math.PI + opp.yaw;
+    if (shuffle > 0.01) {                              // the side-step tell: stepping side to side, glancing away
+      opp.group.position.z += Math.sin(clockT * 3.4) * 0.16 * shuffle;
+      opp.group.rotation.y += (0.22 + Math.sin(clockT * 3.4) * 0.12) * shuffle;
+    }
     // the pair turned round the clash point (two side-steps circle each other: see circle())
     if (orbit) {
       const c = Math.cos(orbit), sn = Math.sin(orbit);
@@ -525,10 +530,14 @@ SUMO.world = (function () {
   const wait = function (ms) { return tween(ms, function () {}); };
 
   // The opponent's tell, and both wrestlers' Balance as sway.
+  // The side-step tell ("shifting their feet") is NOT the sidestep pose: that pose is the moment after a dodge
+  // (turned round, shoving the back of someone who charged past), so held as a tell it read as a turn back with
+  // nobody moving. The real models stay in the clinch and shuffle from foot to foot instead, glancing aside (place()).
   function showTell(move, bal) {
     if (!ok) return;
     you.setPose('grapple');
-    opp.setPose(move);
+    opp.setPose(opp.real && move === 'side' ? 'grapple' : move);
+    shuffleWant = opp.real && move === 'side' ? 1 : 0;
     lockWant = 1;
     setBalance(bal);
   }
@@ -541,6 +550,7 @@ SUMO.world = (function () {
   // Play one resolved exchange: wind up, hit, slide to the new position, settle (or finish the bout).
   function playExchange(res, onHit) {
     if (!ok) { if (onHit) onHit(); return Promise.resolve(); }
+    shuffleWant = 0;
     const from = shownPos, to = res.pos;
     const attacker = res.by === 'you' ? you : res.by === 'opp' ? opp : null;
     const defender = res.by === 'you' ? opp : res.by === 'opp' ? you : null;
@@ -767,6 +777,7 @@ SUMO.world = (function () {
   function reset(oppId, pos) {
     sepNow = 0;
     orbit = 0;
+    shuffle = shuffleWant = 0;
     mode = 'ring';
     clearProps();
     setFighters(oppId);
@@ -969,6 +980,7 @@ SUMO.world = (function () {
       if (k >= 1) { tweens.splice(i, 1); tw.resolve(); }
     }
     locked += (lockWant - locked) * Math.min(1, dt * 5);
+    shuffle += (shuffleWant - shuffle) * Math.min(1, dt * 6);
     if (mode === 'ring') {
       sepNow += (headShortfall() - sepNow) * Math.min(1, dt * 6);
       if (!tweens.length) place();

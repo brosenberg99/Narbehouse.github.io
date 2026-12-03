@@ -5446,3 +5446,10 @@ Scope: Bryan asked for a quick review of the other animations for positioning qu
 Verification: in Chrome with the real models, each case was frozen at its contact moment and screenshotted (throw both
 ways, circle, held side-step, push-out, throw-out); no bodies passed through each other. Rule tests and the smoke test pass.
 Electron port: not needed yet (unlisted).
+
+### 2026-12-03 — Benny's Sumo Stars: the side-step tell no longer shows the after-dodge pose
+
+Scope: Bryan's play test: the side-step tell looked like a turn back with nobody moving.
+- `js/world.js`: the side-step tell is a foot-to-foot shuffle in the clinch, glancing aside; the sidestep pose plays only after a landed dodge.
+- `index.html`: world.js version string. `DESIGN.md`: "The side-step tell".
+Verification: in Chrome the tell keeps both wrestlers in the clinch; rule tests and the smoke test pass. Electron port: not needed yet (unlisted).

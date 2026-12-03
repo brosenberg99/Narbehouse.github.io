@@ -597,3 +597,12 @@ Fixed in `world.js`:
 - **Ring-outs** sank the loser into the clay from the first step (height fell with distance moved). Feet now stay on
   the clay until past its edge, then follow the sloped side. Losers slide 1.25 m out (was 1.9), just past the rope,
   so they stay in frame (they were half off-screen even at 1280 px).
+
+### The side-step tell (Bryan's play test, 2026-12-03)
+
+Bryan: the side-step sometimes looked right and sometimes "does the turn around and the other player doesn't really
+move". Cause: the tell. `showTell` played the opponent's move pose, and the `sidestep` pose is the moment AFTER a dodge
+(turned round, shoving). So every "shifting their feet" tell held that turned-away pose while the player chose, and if
+the player answered with Throw no side-step happened at all. The real models now show that tell by staying in the
+clinch and shuffling from foot to foot, glancing aside (`shuffle` in `world.js`). The sidestep pose is only played by
+`playDodge`, after a dodge that lands. (The greybox keeps its own stepping side-step tell.)
