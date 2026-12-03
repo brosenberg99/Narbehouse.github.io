@@ -94,5 +94,12 @@ body { font-family: 'Baloo 2', 'Segoe UI', system-ui, sans-serif; color: #fff; }
   .hud-side { min-width: 0; }
 }
 
+/* Which bar the HUD shows: the match's (ring, Balance, moves) or a training game's (status line, its own choices). */
+.sumo-hud[data-act="train"] .hud-top, .sumo-hud[data-act="train"] .hud-choices:not(.train-choices) { display: none; }
+.sumo-hud[data-act="match"] .train-top, .sumo-hud[data-act="match"] .train-choices { display: none; }
+.train-top { align-self: center; background: rgba(20, 14, 34, .85); border: 3px solid #fff; border-radius: 16px;
+  padding: 6px 22px; font-size: clamp(18px, 2.8vmin, 28px); font-weight: 800; text-align: center; }
+.train-top:empty { visibility: hidden; }
+
 /* The scanner's Parked badge sits here, outside the choices. */
 .sumo-status { position: absolute; right: 14px; bottom: 10px; z-index: 5; pointer-events: none; }

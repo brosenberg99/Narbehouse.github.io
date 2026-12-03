@@ -14,12 +14,19 @@ SUMO.ui = (function () {
   let items = [];                 // the current screen's choices
   let settingsFrom = 'menu', howtoFrom = 'menu';
   let resetArmed = false;
-  let resultLine = '';
+  let cardTitle = '', cardBody = '';    // titles and bodies the game supplies (results, training intro)
   let matchChoices = false, matchHint = null;
+  let trainList = null;                  // the current training round's choices, or null between rounds
+  let trainFree = false;                 // the training pick list is Free Play's (no prizes)
+  let tourSummary = null;                // the finished tournament, for its card
 
   const G = function () { return SUMO.game; };
   const VM = function () { return window.NarbeVoiceManager; };
   const SM = function () { return window.NarbeScanManager; };
+  const C = function () { return SUMO.career; };
+  const W = function () { return SUMO.save.wrestler(); };
+  const coins = function (n) { return n === 1 ? '1 coin' : n + ' coins'; };
+  const rankText = function (i) { const r = C().rank(i); return r.name + ' (' + r.sumo + ')'; };
 
   function h(tag, cls, text) {
     const n = document.createElement(tag);
@@ -83,7 +90,13 @@ SUMO.ui = (function () {
     el.pauseBtn.type = 'button';
     el.choices.append(el.pauseBtn);
 
-    el.hud.append(el.top, el.caption, el.meter, el.choices);
+    // Training rounds: one status line on top, and a bar of choices that changes from game to game.
+    el.trainTop = h('div', 'train-top');
+    el.trainChoices = h('div', 'hud-choices train-choices');
+    el.trainPause = h('button', 'sumo-btn pause-btn', 'Pause');
+    el.trainPause.type = 'button';
+
+    el.hud.append(el.top, el.trainTop, el.caption, el.meter, el.choices, el.trainChoices);
 
     el.card = h('div', 'sumo-card');
     el.title = h('h1', 'card-title');
@@ -98,14 +111,106 @@ SUMO.ui = (function () {
   // ---- screens ----------------------------------------------------------------------------------
 
   function menuItems() {
+    const w = W(), d = C().today(w);
+    const opp = d && SUMO.opponents.byId(d.opp);
     return [
-      { id: 'menu:play', label: 'Play Match', speak: 'Play Match', action: function () { G().setFriendly(false); show('pick'); } },
-      { id: 'menu:friendly', label: 'Friendly Match', sub: 'You cannot lose', speak: 'Friendly Match. You cannot lose.',
-        action: function () { G().setFriendly(true); show('pick'); } },
+      w.tour
+        ? { id: 'menu:tour', label: 'Continue Tournament', sub: 'Day ' + (w.tour.day + 1) + ' of ' + C().DAYS + ' \u00b7 ' + opp.name,
+            speak: 'Continue Tournament. Day ' + (w.tour.day + 1) + ' of ' + C().DAYS + '.', action: function () { G().tourNext(); } }
+        : { id: 'menu:tour', label: 'Start Tournament', sub: C().DAYS + ' days of training and matches, for prizes',
+            speak: 'Start Tournament', action: function () { G().tourStart(); } },
+      { id: 'menu:free', label: 'Free Play', sub: 'Any match or training game, no prizes', speak: 'Free Play', action: function () { show('free'); } },
       { id: 'menu:howto', label: 'How to Play', speak: 'How to Play', action: function () { howtoFrom = 'menu'; show('howto'); } },
       { id: 'menu:settings', label: 'Settings', speak: 'Settings', action: function () { settingsFrom = 'menu'; show('settings'); } },
       { id: 'menu:exit', label: 'Exit Game', speak: 'Exit Game', action: function () { G().exit(); } },
     ];
+  }
+
+  function freeItems() {
+    return [
+      { id: 'free:match', label: 'Match', sub: 'Pick an opponent', speak: 'Match', action: function () { G().setFriendly(false); show('pick'); } },
+      { id: 'free:friendly', label: 'Friendly Match', sub: 'You cannot lose', speak: 'Friendly Match. You cannot lose.',
+        action: function () { G().setFriendly(true); show('pick'); } },
+      { id: 'free:train', label: 'Training', sub: 'Practise any training game', speak: 'Training', action: function () { trainFree = true; show('trainPick'); } },
+      { id: 'free:back', label: '\u2190 Back', speak: 'Back', action: function () { show('menu', { restoreId: 'menu:free' }); } },
+    ];
+  }
+
+  // Today in the tournament: training first, then the match.
+  function tourItems() {
+    const d = C().today(W());
+    if (!d) return [{ id: 'tour:menu', label: 'Main Menu', speak: 'Main Menu', action: function () { G().toMenu(); } }];
+    const opp = SUMO.opponents.byId(d.opp), game = SUMO.training.byId(d.offer);
+    const list = d.trained
+      ? [{ id: 'tour:match', label: 'Wrestle ' + opp.name, sub: opp.trait, speak: 'Wrestle ' + opp.name, action: function () { G().tourMatch(); } }]
+      : [{ id: 'tour:train', label: 'Training: ' + game.name, sub: game.blurb, speak: 'Today\u2019s training: ' + game.name + '. ' + game.blurb,
+           action: function () { G().training(d.offer, false); } },
+         { id: 'tour:other', label: 'Pick Another Training', speak: 'Pick another training', action: function () { trainFree = false; show('trainPick'); } },
+         { id: 'tour:skip', label: 'Skip Training', sub: 'Wrestle ' + opp.name + ' now, without a training boost',
+           speak: 'Skip training. Wrestle ' + opp.name + ' now, without a training boost.', action: function () { G().tourSkip(); } }];
+    list.push({ id: 'tour:menu', label: 'Main Menu', sub: 'Your tournament is saved', speak: 'Main Menu. Your tournament is saved.', action: function () { G().toMenu(); } });
+    return list;
+  }
+  function tourText() {
+    const w = W(), d = C().today(w);
+    if (!d) return { title: 'Tournament', body: '' };
+    const opp = SUMO.opponents.byId(d.opp);
+    const body = 'Rank: ' + rankText(w.rank) + '. ' + coins(w.money) + '. Today you wrestle ' + opp.name + '. ' +
+      (d.skipped ? 'Training skipped.' : d.trained ? (d.boost > 0 ? 'Training done: you are ' + Math.round(d.boost * 100) + '% stronger today.' : 'Training done.') : 'Train first, then wrestle.');
+    return { title: 'Day ' + (w.tour.day + 1) + ' of ' + C().DAYS, body };
+  }
+
+  function trainPickItems() {
+    const d = C().today(W());
+    const list = C().TRAINING.map(function (id) {
+      const g = SUMO.training.byId(id);
+      const today = !trainFree && d && d.offer === id;
+      return { id: 'tpick:' + id, label: g.name, sub: g.blurb + (today ? ' (today\u2019s offer)' : ''), speak: g.name + '. ' + g.blurb,
+        action: function () { G().training(id, trainFree); } };
+    });
+    list.push({ id: 'tpick:back', label: '\u2190 Back', speak: 'Back',
+      action: function () { if (trainFree) show('free', { restoreId: 'free:train' }); else G().tourDay(); } });
+    return list;
+  }
+
+  function trainIntroItems() {
+    return [
+      { id: 'tintro:start', label: 'Start', speak: 'Start', action: function () { G().trainBegin(); } },
+      { id: 'tintro:back', label: '\u2190 Back', speak: 'Back',
+        action: function () { if (G().mode() === 'tour') G().tourDay(); else show('trainPick', { restoreId: 'tpick:' + G().trainGame().id }); } },
+    ];
+  }
+
+  function trainResultItems() {
+    const g = G().trainGame();
+    if (G().mode() === 'tour') {
+      const d = C().today(W()), opp = d && SUMO.opponents.byId(d.opp);
+      return [
+        { id: 'tres:match', label: 'Wrestle ' + (opp ? opp.name : ''), speak: 'Wrestle ' + (opp ? opp.name : ''), action: function () { G().tourMatch(); } },
+        { id: 'tres:menu', label: 'Main Menu', sub: 'Your tournament is saved', speak: 'Main Menu', action: function () { G().toMenu(); } },
+      ];
+    }
+    return [
+      { id: 'tres:again', label: 'Play Again', speak: 'Play Again', action: function () { G().training(g.id, true, true); } },
+      { id: 'tres:pick', label: 'Pick Another', speak: 'Pick another training game', action: function () { trainFree = true; show('trainPick', { restoreId: 'tpick:' + g.id }); } },
+      { id: 'tres:free', label: 'Free Play Menu', speak: 'Free Play Menu', action: function () { G().toMenu('free', 'free:train'); } },
+    ];
+  }
+
+  function tourEndItems() {
+    return [
+      { id: 'tend:again', label: 'Start Next Tournament', speak: 'Start the next tournament', action: function () { G().tourStart(); } },
+      { id: 'tend:menu', label: 'Main Menu', speak: 'Main Menu', action: function () { G().toMenu(); } },
+    ];
+  }
+  function tourEndText(sum) {
+    if (!sum) return { title: 'Tournament complete!', body: '' };
+    const rec = sum.wins + (sum.wins === 1 ? ' win, ' : ' wins, ') + sum.losses + (sum.losses === 1 ? ' loss' : ' losses');
+    const rank = sum.promoted ? 'Promoted to ' + rankText(sum.to) + '!' : 'Rank: ' + rankText(sum.to) + '. Win three days to move up.';
+    return {
+      title: sum.wins === C().DAYS ? 'A perfect tournament!' : 'Tournament complete!',
+      body: rec + '. Finishing envelope: ' + coins(sum.bonus) + '. This tournament: ' + coins(sum.earned) + '. ' + rank,
+    };
   }
 
   function pickItems() {
@@ -118,7 +223,7 @@ SUMO.ui = (function () {
         action: function () { G().start(o.id); },
       };
     });
-    list.push({ id: 'pick:back', label: '← Back', speak: 'Back', action: function () { show('menu', { restoreId: G().isFriendly() ? 'menu:friendly' : 'menu:play' }); } });
+    list.push({ id: 'pick:back', label: '← Back', speak: 'Back', action: function () { show('free', { restoreId: G().isFriendly() ? 'free:friendly' : 'free:match' }); } });
     return list;
   }
 
@@ -181,7 +286,7 @@ SUMO.ui = (function () {
         speak: resetArmed ? 'Choose again to erase all progress' : 'Reset Progress',
         keepArmed: true,
         action: function () {
-          if (!resetArmed) { resetArmed = true; redraw(); SUMO.voice.speak('This erases your wins and settings. Choose again to erase, or move on to keep them.'); return; }
+          if (!resetArmed) { resetArmed = true; redraw(); SUMO.voice.speak('This erases your wins, money, tournament and settings. Choose again to erase, or move on to keep them.'); return; }
           resetArmed = false;
           SUMO.save.reset(); SUMO.settings.reset();
           redraw();
@@ -196,9 +301,13 @@ SUMO.ui = (function () {
   }
 
   function pauseItems() {
+    const tour = G().mode() === 'tour', train = G().activity() === 'train';
     return [
       { id: 'pause:continue', label: 'Continue', speak: 'Continue', action: function () { G().resume(); } },
-      { id: 'pause:restart', label: 'Restart Match', speak: 'Restart Match', action: function () { G().restart(); } },
+      // Free Play only: in a tournament every match counts (as in the Hub's football and baseball seasons)
+      tour ? null
+        : train ? { id: 'pause:restart', label: 'Restart Training', speak: 'Restart Training', action: function () { G().restart(); } }
+        : { id: 'pause:restart', label: 'Restart Match', speak: 'Restart Match', action: function () { G().restart(); } },
       { id: 'pause:settings', label: 'Settings', speak: 'Settings', action: function () { settingsFrom = 'pause'; show('settings'); } },
       { id: 'pause:howto', label: 'How to Play', speak: 'How to Play', action: function () { howtoFrom = 'pause'; show('howto'); } },
       { id: 'pause:need', label: 'I Need Help', speak: 'I need help. Choose this to call a helper.',
@@ -208,12 +317,20 @@ SUMO.ui = (function () {
           if (window.NarbeCommunicationSpeech && window.NarbeCommunicationSpeech.help) window.NarbeCommunicationSpeech.help(fallback, message);
           else fallback();
         } },
-      { id: 'pause:menu', label: 'Main Menu', speak: 'Main Menu', action: function () { G().toMenu(); } },
+      tour ? { id: 'pause:menu', label: 'Main Menu', sub: 'Saved: carry on from here later', speak: 'Main Menu. Your match is saved.', action: function () { G().toMenu(); } }
+        : { id: 'pause:menu', label: 'Main Menu', speak: 'Main Menu', action: function () { G().toMenu(); } },
       { id: 'pause:exit', label: 'Exit Game', speak: 'Exit Game', action: function () { G().exit(); } },
-    ];
+    ].filter(Boolean);
   }
 
   function resultItems() {
+    if (G().mode() === 'tour') {
+      const w = W(), last = !!w.tour && w.tour.days.every(function (d) { return d.won !== null; });
+      return [
+        { id: 'result:next', label: last ? 'Finish Tournament' : 'Next Day', speak: last ? 'Finish Tournament' : 'Next Day', action: function () { G().tourNext(); } },
+        { id: 'result:menu', label: 'Main Menu', sub: 'Your tournament is saved', speak: 'Main Menu', action: function () { G().toMenu(); } },
+      ];
+    }
     return [
       { id: 'result:again', label: 'Play Again', speak: 'Play Again', action: function () { G().restart(); } },
       { id: 'result:pick', label: 'Pick Opponent', speak: 'Pick Opponent', action: function () { show('pick'); } },
@@ -230,33 +347,61 @@ SUMO.ui = (function () {
     return list;
   }
 
+  // A training round's choices: the buttons are built per round, Pause is always last.
+  function trainItems() {
+    if (!trainList) return [];
+    const list = trainList.map(function (c) {
+      return { id: 'train:' + c.id, el: c.el, speak: c.say, action: function () { G().trainPick(c.id); } };
+    });
+    list.push({ id: 'train:pause', el: el.trainPause, speak: 'Pause', action: function () { G().pause(); } });
+    return list;
+  }
+
   const HOWTO = 'Push your opponent out of the ring, or knock them off balance. ' +
     'Each turn, your opponent shows what they are about to do. Then you pick your move. ' +
     'Push beats Throw. Throw beats Side-step. Side-step beats Push. ' +
-    'There is no timer. Take as long as you like.';
+    'There is no timer. Take as long as you like. ' +
+    'In a tournament, each day starts with a training game. Training wins prize money and makes you a little stronger for ' +
+    'that day\u2019s match. Every match pays a prize envelope, even a loss. Win three days of five to move up a rank.';
 
   const SCREENS = {
-    menu:     { title: "Benny's Sumo Stars", say: "Benny's Sumo Stars.", items: menuItems },
+    menu:     { title: "Benny's Sumo Stars", say: "Benny's Sumo Stars.", items: menuItems,
+      body: function () { const w = W(); return 'Rank: ' + rankText(w.rank) + ' \u00b7 ' + coins(w.money); } },
+    free:     { title: 'Free Play', say: 'Free Play. No prizes, just for fun.', items: freeItems },
     pick:     { title: 'Pick Your Opponent', say: 'Pick your opponent.', items: pickItems },
+    tour:     { title: function () { return tourText().title; }, body: function () { return tourText().body; },
+      say: function () { const t = tourText(); return t.title + '. ' + t.body; }, items: tourItems },
+    trainPick: { title: 'Pick a Training Game', say: 'Pick a training game.', items: trainPickItems },
+    trainIntro: { title: function () { return cardTitle; }, body: function () { return cardBody; }, say: '', items: trainIntroItems },
+    trainResult: { title: function () { return cardTitle; }, body: function () { return cardBody; }, say: '', items: trainResultItems },
+    tourEnd:  { title: function () { return tourEndText(tourSummary).title; }, body: function () { return tourEndText(tourSummary).body; },
+      say: function () { const t = tourEndText(tourSummary); return t.title + ' ' + t.body; }, items: tourEndItems },
     settings: { title: 'Settings', say: 'Settings.', items: settingsItems },
     pause:    { title: 'Paused', say: 'Paused.', items: pauseItems },
     howto:    { title: 'How to Play', say: HOWTO, body: HOWTO,
       items: function () { return [{ id: 'howto:back', label: '← Back', speak: 'Back', action: function () { show(howtoFrom, { restoreId: howtoFrom + ':howto' }); } }]; } },
-    result:   { title: '', say: '', items: resultItems },
+    result:   { title: function () { return cardTitle; }, body: function () { return cardBody; }, say: '', items: resultItems },
     match:    { title: '', say: '', items: matchItems },
+    train:    { title: '', say: '', items: trainItems },
   };
+  const val = function (v) { return typeof v === 'function' ? v() : v; };
+  const HUD_SCREENS = { match: 'match', train: 'train' };
 
   function renderCard() {
     const def = SCREENS[screen];
-    const isCard = screen !== 'match';
+    const isCard = !HUD_SCREENS[screen];
     el.card.hidden = !isCard;
     el.hud.classList.toggle('behind', isCard);
-    el.hud.hidden = !(screen === 'match' || screen === 'pause' || screen === 'result' || ((screen === 'settings' || screen === 'howto') && G().inBout()));
+    // The match or training bar stays visible, dimmed, behind Pause and the cards opened from it.
+    const act = HUD_SCREENS[screen] || G().activity() || (screen === 'result' ? 'match' : null);
+    el.hud.hidden = !act;
+    if (act) el.hud.dataset.act = act;
     items = def.items();
     if (!isCard) return;
-    el.title.textContent = screen === 'result' ? resultLine : def.title;
-    el.body.textContent = def.body || '';
-    el.body.hidden = !def.body;
+    el.title.textContent = val(def.title);
+    const body = val(def.body) || '';
+    el.body.textContent = body;
+    el.body.hidden = !body;
     el.list.textContent = '';
     el.list.classList.toggle('two-col', items.length > 6);
     items.forEach(function (it) {
@@ -294,11 +439,12 @@ SUMO.ui = (function () {
     const o = opts || {};
     screen = name;
     if (name !== 'settings') resetArmed = false;
-    if (o.title != null) resultLine = o.title;
+    if (o.title != null) { cardTitle = o.title; cardBody = o.body || ''; }
+    if (o.summary !== undefined) tourSummary = o.summary;
     el.root.dataset.screen = name;
     renderCard();
     SUMO.input.refresh(true, o.restoreId);
-    const say = o.say != null ? o.say : name === 'result' ? resultLine : SCREENS[name].say;
+    const say = o.say != null ? o.say : val(SCREENS[name].say) || (cardTitle + ' ' + cardBody);
     if (say) SUMO.input.announce(say);
   }
 
@@ -348,8 +494,32 @@ SUMO.ui = (function () {
     meterStop: function () { el.meter.classList.add('stopped'); },
   };
 
+  // ---- training rounds -----------------------------------------------------------------------------
+
+  const train = {
+    status: function (text) { el.trainTop.textContent = text || ''; },
+    // Build this round's buttons (null: none while a pick plays out). `good` marks a named good answer (Gentle).
+    choices: function (list) {
+      el.trainChoices.textContent = '';
+      el.trainChoices.classList.toggle('off', !list);
+      trainList = list ? list.map(function (c) {
+        const b = h('button', 'sumo-btn move-btn' + (c.good ? ' hinted' : ''));
+        b.type = 'button';
+        b.dataset.choice = c.id;
+        b.append(h('span', 'move-name', c.label));
+        if (c.sub) b.append(h('span', 'move-sub', c.sub));
+        if (c.good) b.append(h('span', 'move-star', '\u2605 Good answer'));
+        el.trainChoices.append(b);
+        return Object.assign({}, c, { el: b });
+      }) : null;
+      el.trainChoices.append(el.trainPause);
+      el.trainPause.disabled = !list;
+      if (screen === 'train') items = trainItems();
+    },
+  };
+
   return {
-    build, show, redraw, match,
+    build, show, redraw, match, train,
     current: function () { return screen; },
     scannables: function () { return items; },
     scanContext: function () { return { key: 'sumo:' + screen, host: el.status }; },

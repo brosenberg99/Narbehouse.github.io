@@ -32,10 +32,19 @@
     return list[Math.floor(roll(holder) * list.length)];
   }
 
+  // Shuffle a list in place (Fisher-Yates) and return it.
+  function shuffle(holder, list) {
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(roll(holder) * (i + 1));
+      const t = list[i]; list[i] = list[j]; list[j] = t;
+    }
+    return list;
+  }
+
   // A seed for a new bout when nobody supplies one (the page does; rules and tests never do).
   function fresh() {
     return (Date.now() ^ (Math.random() * 0x7fffffff)) | 0;
   }
 
-  return { roll, weighted, pick, fresh };
+  return { roll, weighted, pick, shuffle, fresh };
 });

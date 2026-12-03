@@ -13,6 +13,9 @@ SUMO.world = (function () {
   const STEP = 0.68;          // metres per step of ring position
   const GAP = 0.9;            // each wrestler stands this far from the clash point: leaning in, the bellies meet
   const RING = 4.3;           // rope radius
+  // how far a loser slides on out of the ring: just past the rope from the edge, so they stay in view
+  const OUT_SLIDE = 1.25;
+  const CLAY_TOP = 5.6;       // radius of the platform's flat top; its side slopes down 0.7 over the next 0.5
 
   // Each wrestler's look. The real models (M2) come in three builds on one skeleton (DESIGN.md "Customization"):
   // standard (the player's body), round (Mochi's), tall (Crane's). Skin, hair and belt are painted by the game
@@ -32,6 +35,8 @@ SUMO.world = (function () {
   let locked = 0, lockWant = 0;     // 0 = apart, 1 = locked in a grapple (eased)
   const tweens = [];
   let last = 0, clockT = 0;
+  let orbit = 0;                    // the pair's turn round the clash point (radians), left where a circle ends
+  let mode = 'ring';                // 'ring' (a bout) or 'train' (a training mini-game: the player alone with props)
 
   // ---- building ---------------------------------------------------------------------------------
 
@@ -105,7 +110,7 @@ SUMO.world = (function () {
       cheer:   { lean: -0.05, armsF: 2.7, armsOut: 0.35 },                          // arms up
     };
     const self = {
-      group, wobble: 0, tip: 0, out: 0, seed: Math.random() * 10,
+      group, wobble: 0, tip: 0, out: 0, fwd: 0, dz: 0, yaw: 0, seed: Math.random() * 10,
       setPose: function (name) { Object.assign(want, BASE, POSES[name] || POSES.idle); self.pose = name; },
       snap: function () { Object.assign(now, want); },
       update: function (dt) {
@@ -164,7 +169,7 @@ SUMO.world = (function () {
 
   function loadModel() {
     const Loader = T && T.GLTFLoader, Utils = T && T.SkeletonUtils;
-    if (!Loader || !Utils || location.protocol === 'file:') return Promise.resolve(null);
+    if (!Loader || !Utils || typeof fetch !== 'function' || location.protocol === 'file:') return Promise.resolve(null);
     return Promise.all([getJSON('models/builds.json'), getJSON('models/faces.json'), getJSON('models/poses.json')]).then(function (j) {
       const infos = j[0].builds, P = j[2].poses;
       const names = Object.keys(infos);
@@ -328,7 +333,7 @@ SUMO.world = (function () {
     names.forEach(function (n) { cur[n] = bones[n].rest.clone(); want[n] = bones[n].rest.clone(); });
     let floorNow = 0, floorWant = 0, gapNow = HALF_GAP.idle + belly, gapWant = HALF_GAP.idle + belly, poseKey = 'idle';
     const self = {
-      group, wobble: 0, tip: 0, out: 0, seed: Math.random() * 10, real: true,
+      group, wobble: 0, tip: 0, out: 0, fwd: 0, dz: 0, yaw: 0, seed: Math.random() * 10, real: true,
       get gap() { return gapNow * MODEL_SCALE; },
       // where its head is in the pose it is going to (game metres, from its feet, facing the other wrestler)
       get head() {
@@ -464,7 +469,7 @@ SUMO.world = (function () {
     tweens.length = 0;
     shownPos = 0;
     locked = lockWant = 0;
-    place();
+    if (mode === 'train') standAlone(); else place();
   }
 
   // Two poses that were not authored as a pair (a grapple against a push tell, a push against a throw) can bring
@@ -488,8 +493,26 @@ SUMO.world = (function () {
     const x = shownPos * STEP + Math.sin(clockT * 1.25) * 0.07 * locked;
     // real wrestlers stand as close as their poses were authored (bellies meet); greybox ones at GAP
     const gy = you.real ? you.gap + sepNow / 2 : GAP, go = opp.real ? opp.gap + sepNow / 2 : GAP;
-    you.group.position.set(x - gy - you.out, -you.out * 0.28, 0);
-    opp.group.position.set(x + go + opp.out, -opp.out * 0.28, 0);
+    // fwd, dz and yaw take a wrestler off the line for a moment (side-steps and throws); all 0 otherwise
+    you.group.position.set(x - gy - you.out + you.fwd, 0, you.dz);
+    opp.group.position.set(x + go + opp.out - opp.fwd, 0, opp.dz);
+    you.group.rotation.y = you.yaw;
+    opp.group.rotation.y = Math.PI + opp.yaw;
+    // the pair turned round the clash point (two side-steps circle each other: see circle())
+    if (orbit) {
+      const c = Math.cos(orbit), sn = Math.sin(orbit);
+      [you, opp].forEach(function (w) {
+        const p = w.group.position, dx = p.x - x, dz = p.z;
+        p.x = x + dx * c + dz * sn;
+        p.z = -dx * sn + dz * c;
+        w.group.rotation.y += orbit;
+      });
+    }
+    // feet stay on the clay until past its edge, then follow its sloped side down (a ring-out)
+    [you, opp].forEach(function (w) {
+      const p = w.group.position, r = Math.sqrt(p.x * p.x + p.z * p.z);
+      p.y = -Math.min(0.7, Math.max(0, r - CLAY_TOP) * 1.4);
+    });
   }
 
   function tween(ms, fn) {
@@ -521,9 +544,24 @@ SUMO.world = (function () {
     const from = shownPos, to = res.pos;
     const attacker = res.by === 'you' ? you : res.by === 'opp' ? opp : null;
     const defender = res.by === 'you' ? opp : res.by === 'opp' ? you : null;
+    const won = res.winner === 'you' ? res.youMove : res.winner === 'opp' ? res.oppMove : null;
+    if (won === 'side' && attacker) return playDodge(res, onHit, attacker, defender);
+    if (won === 'throw' && attacker) return playThrow(res, onHit, attacker, defender);
+    const same = res.youMove === res.oppMove;
+    if (same && res.youMove === 'side') return circle(res, onHit);
     lockWant = 0;
-    you.setPose(res.youMove);
-    opp.setPose(res.oppMove);
+    // The authored poses only fit some pairings. Two throws lock up belt to belt; a side-step that did not land
+    // (beaten, or held) is a short step aside that gets caught, not the turned-round shove that follows a dodge.
+    const shown = function (move, w) {
+      if (same && move === 'throw') return 'grapple';
+      if (move === 'side') { w.sideTry = true; return 'grapple'; }
+      return move;
+    };
+    you.setPose(shown(res.youMove, you));
+    opp.setPose(shown(res.oppMove, opp));
+    const tries = [you, opp].filter(function (w) { return w.sideTry; });
+    tries.forEach(function (w) { w.sideTry = false; });
+    if (tries.length) tween(420, function (k) { tries.forEach(function (w) { w.dz = -0.3 * Math.sin(Math.PI * k); }); place(); });
     return wait(420).then(function () {
       if (onHit) onHit();
       if (defender && (res.winner !== 'tie')) defender.setPose('reel');
@@ -542,12 +580,12 @@ SUMO.world = (function () {
       loser.wobble = 0;
       const goesOut = res.over.how !== 'fall';
       if (loser.real) {
-        // the models' own poses: down on the seat for a fall; out of the ring stumbling from a throw, overreaching
-        // past a side-step, or driven back by a push (and the Final Drive)
+        // the models' own poses: down on the seat for a fall; driven back out of the ring by a push (and the Final
+        // Drive). Side-steps and throws that end a bout finish in playDodge and playThrow.
         const t = res.over.technique;
-        loser.setPose(!goesOut ? 'fall' : t === 'throwOut' ? 'thrown' : t === 'slipOut' ? 'lunge' : 'reel');
+        loser.setPose(!goesOut ? 'fall' : t === 'throwOut' ? 'thrown' : 'reel');
         return tween(850, function (k) {
-          loser.out = ease(k) * (goesOut ? 1.9 : 0.35);
+          loser.out = ease(k) * (goesOut ? OUT_SLIDE : 0.35);
           place();
         });
       }
@@ -555,15 +593,365 @@ SUMO.world = (function () {
       return tween(850, function (k) {
         const e = ease(k);
         loser.tip = e;
-        if (goesOut) loser.out = e * 1.9;
+        if (goesOut) loser.out = e * OUT_SLIDE;
         place();
       });
     });
   }
 
-  function reset(oppId) {
+  /* A side-step that lands. The authored pair (poses.json duos: sidestep with lunge) has the charger 0.92 m BEHIND the
+     dodger, facing away: they ran past. So the bodies move, not just the poses:
+       1. the dodger steps aside, away from the camera; the charger leans into the push, drifting toward the camera
+       2. the charger rushes past in front of them and ends up behind (overreaching: lunge)
+       3. the dodger turns and shoves their back (sidestep); the charger stumbles on, off balance
+       4. the charger turns, walks back round in front, and they lock up again at the new ring position
+     If the side-step ends the bout the charger stumbles on out of the ring, or sits down (a fall).
+     Lanes are wide enough that bellies never meet while passing (each about 0.55 m from its centre). */
+  const DODGE = { aside: 0.65, lane: 0.5, behind: 0.92 * MODEL_SCALE, lateral: 0.22 * MODEL_SCALE, stumble: 0.3 };
+  const yawBack = function (k) {                    // turn round (0 -> pi), walk, turn back (pi -> 2 pi)
+    if (k < 0.25) return Math.PI * ease(k / 0.25);
+    if (k < 0.75) return Math.PI;
+    return Math.PI + Math.PI * ease((k - 0.75) / 0.25);
+  };
+
+  function playDodge(res, onHit, dodger, charger) {
+    const from = shownPos, to = res.pos;
+    // where the charger ends, measured from where it started: through the dodger's place to `behind` beyond it
+    const apart = dodger.real && charger.real ? dodger.gap + charger.gap + sepNow : 2 * GAP;
+    const past = apart + DODGE.behind;
+    // the authored sidestep has the charger on the dodger's left; the opponent is turned round, so its left is mirrored
+    const endDz = -0.2, endCharger = endDz + (dodger === you ? 1 : -1) * DODGE.lateral;
+    lockWant = 0;
+    dodger.setPose('idle');
+    charger.setPose('push');
+    return tween(480, function (k) {                                  // 1. step aside
+      const e = ease(k);
+      dodger.dz = -DODGE.aside * e;
+      charger.dz = DODGE.lane * e;
+      place();
+    }).then(function () {                                             // 2. rush past
+      charger.setPose('lunge');
+      return tween(520, function (k) { charger.fwd = past * ease(k); place(); });
+    }).then(function () {                                             // 3. the shove in the back
+      dodger.setPose('side');
+      if (onHit) onHit();
+      const d0 = dodger.dz, c0 = charger.dz;
+      return tween(420, function (k) {
+        const e = ease(k);
+        dodger.dz = d0 + (endDz - d0) * e;
+        charger.dz = c0 + (endCharger - c0) * e;
+        charger.fwd = past + DODGE.stumble * e;
+        charger.wobble = 1.8;
+        place();
+      });
+    }).then(function () {
+      if (res.over) {
+        dodger.setPose('cheer');
+        if (res.over.how === 'fall') {                                // down where they stumbled
+          charger.wobble = 0;
+          if (charger.real) { charger.setPose('fall'); return wait(850); }
+          charger.setPose('reel');
+          return tween(850, function (k) { charger.tip = ease(k); place(); });
+        }
+        const f0 = charger.fwd;                                       // stumbling on, out of the ring
+        return tween(850, function (k) { charger.fwd = f0 + OUT_SLIDE * ease(k); place(); });
+      }
+      // 4. back round in front of the dodger, to its own side, while the ring position slides to the result
+      setBalance(res.bal);
+      charger.setPose('idle');
+      dodger.setPose('idle');
+      const f0 = charger.fwd, c0 = charger.dz, d0 = dodger.dz;
+      return tween(950, function (k) {
+        const e = ease(k);
+        charger.yaw = yawBack(k);
+        charger.fwd = f0 * (1 - e);
+        charger.dz = c0 * (1 - e) + Math.sin(Math.PI * e) * 0.9;     // the arc passes in front of the dodger
+        dodger.dz = d0 * (1 - e);
+        shownPos = from + (to - from) * e;
+        place();
+      }).then(function () {
+        charger.yaw = charger.fwd = charger.dz = dodger.dz = 0;
+        you.setPose('grapple');
+        opp.setPose('grapple');
+        lockWant = 1;
+        return wait(260);
+      });
+    });
+  }
+
+  /* A throw that lands. The authored pair (poses.json duos: throw with thrown) has the thrown wrestler swung round to
+     the thrower's side (1.1 m across, 0.65 m out from the thrower's centre), facing back toward them. So:
+       1. both show their moves (the thrower reaches for the belt)
+       2. on the hit the loser is swung round to that spot, toppling (thrown)
+       3. they stagger back onto the line at the new ring position and lock up again
+     The pair pivots about 35 degrees while it happens (a thrower turns into a throw): the authored spot is 59 degrees
+     off the line, which from ring-side would put the thrown wrestler straight in front of the thrower.
+     When the throw ends the bout the loser is tossed on out of the ring from that spot, or sits down there (a fall). */
+  const THROWN = { across: 0.85 * MODEL_SCALE, out: 0.5 * MODEL_SCALE };
+
+  function playThrow(res, onHit, thrower, thrown) {
+    const from = shownPos, to = res.pos;
+    lockWant = 0;
+    thrower.setPose('throw');
+    thrown.setPose(res.youMove === 'throw' ? res.oppMove : res.youMove);
+    const apart = thrower.real && thrown.real ? thrower.gap + thrown.gap + sepNow : 2 * GAP;
+    const toward = apart - THROWN.out;                                // the thrown one moves in toward the thrower
+    // the authored side, as seen by the thrower; the opponent is turned round, so its side is mirrored
+    const across = (thrower === you ? 1 : -1) * THROWN.across;
+    const o0 = orbit, o1 = orbit + 0.6;
+    return wait(420).then(function () {
+      if (onHit) onHit();
+      thrown.setPose('thrown');
+      thrown.wobble = 1.8;
+      return tween(560, function (k) {
+        const e = ease(k);
+        thrown.fwd = toward * e;
+        thrown.dz = across * e;
+        orbit = o0 + (o1 - o0) * e;
+        place();
+      });
+    }).then(function () {
+      if (res.over) {
+        thrower.setPose('cheer');
+        thrown.wobble = 0;
+        if (res.over.how === 'fall') {
+          if (thrown.real) { thrown.setPose('fall'); return wait(850); }
+          thrown.setPose('reel');
+          return tween(850, function (k) { thrown.tip = ease(k); place(); });
+        }
+        const f0 = thrown.fwd;                                         // tossed on, out over the edge
+        return tween(850, function (k) { thrown.out = ease(k) * OUT_SLIDE; thrown.fwd = f0 * (1 - ease(k)); place(); });
+      }
+      setBalance(res.bal);
+      thrown.setPose('reel');
+      const f0 = thrown.fwd, d0 = thrown.dz;
+      return tween(700, function (k) {
+        const e = ease(k);
+        thrown.fwd = f0 * (1 - e);
+        thrown.dz = d0 * (1 - e);
+        orbit = o1 + (o0 - o1) * e;
+        shownPos = from + (to - from) * e;
+        place();
+      }).then(function () {
+        thrown.fwd = thrown.dz = 0;
+        orbit = o0;
+        you.setPose('grapple');
+        opp.setPose('grapple');
+        lockWant = 1;
+        return wait(260);
+      });
+    });
+  }
+
+  /* Two side-steps: they circle each other, still locked together, about a third of a turn round the clash point.
+     The pair stays turned where the circle ends (the next circle swings back), so the ring never drifts far round. */
+  function circle(res, onHit) {
+    const from = shownPos, to = res.pos, o0 = orbit;
+    const o1 = orbit > 0.3 ? orbit - 0.6 : orbit + 0.6;
+    you.setPose('grapple');
+    opp.setPose('grapple');
+    lockWant = 1;
+    return tween(1000, function (k) {
+      const e = ease(k);
+      orbit = o0 + (o1 - o0) * e;
+      shownPos = from + (to - from) * e;
+      place();
+    }).then(function () {
+      if (onHit) onHit();
+      setBalance(res.bal);
+      return wait(260);
+    });
+  }
+
+  // `pos`: the ring position to stand at (a resumed bout); 0 by default.
+  function reset(oppId, pos) {
     sepNow = 0;
+    orbit = 0;
+    mode = 'ring';
+    clearProps();
     setFighters(oppId);
+    if (ok && pos) { shownPos = pos; place(); }
+  }
+
+  // ---- training scenes (M3) -----------------------------------------------------------------------
+  /* The player alone in the ring with simple props: placeholders until the arena art (M5), but the wrestler and
+     its poses are the real ones. The game calls training(kind), then trainObject(id) for each Smash It object, and
+     trainShow(show) with the `show` a training rule returned; trainShow resolves when the showing is done. */
+  const YOU_X = -0.9, PROP_X = 0.35;
+  let props = null, bowls = null, target = null;
+
+  function clearProps() {
+    if (props) scene.remove(props);
+    props = bowls = target = null;
+  }
+
+  function standAlone() {
+    opp.group.visible = false;
+    you.group.position.set(YOU_X, 0, 0);
+    you.tip = you.out = you.wobble = 0;
+  }
+
+  // `state`: a resumed training game (its bowls are already on the table).
+  function training(kind, state) {
+    if (!ok) return;
+    tweens.length = 0;
+    mode = 'train';
+    clearProps();
+    props = new T.Group();
+    scene.add(props);
+    standAlone();
+    you.setPose('idle');
+    if (kind === 'chanko') {
+      const wood = toon(0x8d5a2b);
+      const table = new T.Mesh(new T.BoxGeometry(1.1, 0.12, 1.3), wood);
+      table.position.set(PROP_X + 0.2, 0.62, 0);
+      props.add(table);
+      [[-0.45, -0.55], [-0.45, 0.55], [0.45, -0.55], [0.45, 0.55]].forEach(function (p) {
+        const leg = new T.Mesh(new T.BoxGeometry(0.1, 0.56, 0.1), wood);
+        leg.position.set(PROP_X + 0.2 + p[0], 0.28, p[1]);
+        props.add(leg);
+      });
+      const pot = new T.Mesh(new T.CylinderGeometry(0.34, 0.28, 0.34, 20), toon(0x3a3a40));
+      pot.position.set(PROP_X + 0.3, 0.85, -0.3);
+      props.add(pot);
+      const stew = new T.Mesh(new T.CylinderGeometry(0.31, 0.31, 0.02, 20), toon(0xe8a24a));
+      stew.position.set(PROP_X + 0.3, 1.01, -0.3);
+      props.add(stew);
+      bowls = new T.Group();
+      bowls.position.set(PROP_X + 0.15, 0.68, 0.35);
+      props.add(bowls);
+      const n = state && state.bowls ? state.bowls : 1;
+      for (let i = 0; i < n; i++) addBowl();
+    }
+  }
+
+  // One more empty bowl on the stack.
+  function addBowl() {
+    const n = bowls.children.length;
+    const b = new T.Mesh(new T.CylinderGeometry(0.17, 0.11, 0.1, 16), toon(n % 2 ? 0xd9534f : 0xf3e6b8));
+    b.position.y = 0.05 + n * 0.09;
+    bowls.add(b);
+    return b;
+  }
+
+  /* A Smash It object, built as six slices so it can break apart. axis: the direction the slices are cut along.
+     Thin things stand on posts at chest height, heavy things on the floor, paper things at head height. */
+  const OBJECT_LOOK = {
+    board:    { shape: 'box', size: [0.06, 0.7, 0.9], color: 0xd9a066, y: 1.35, axis: 'z', posts: true },
+    pole:     { shape: 'cyl', size: [0.07, 1.6],      color: 0x9ccc65, y: 0.8,  axis: 'y' },
+    crackers: { shape: 'cyl', size: [0.3, 0.3],       color: 0xe0b25a, y: 1.25, axis: 'y', stand: true },
+    sandbag:  { shape: 'cyl', size: [0.32, 0.95],     color: 0xb59a6a, y: 0.48, axis: 'y' },
+    bale:     { shape: 'box', size: [0.6, 0.6, 0.95], color: 0xe6c75a, y: 0.3,  axis: 'z' },
+    barrel:   { shape: 'cyl', size: [0.36, 0.85],     color: 0x8d5a2b, y: 0.43, axis: 'y' },
+    screen:   { shape: 'box', size: [0.04, 1.3, 1.0], color: 0xfaf6ea, y: 1.6,  axis: 'z', posts: true },
+    drum:     { shape: 'drum', size: [0.45, 0.5],     color: 0xf5f0e0, y: 1.95, axis: 'x', stand: true },
+    wall:     { shape: 'box', size: [0.04, 1.9, 1.6], color: 0xf5f0e0, y: 0.95, axis: 'z' },
+  };
+
+  function trainObject(id) {
+    if (!ok || !props) return;
+    if (target) props.remove(target.group);
+    const L = OBJECT_LOOK[id] || OBJECT_LOOK.board;
+    const group = new T.Group();
+    group.position.set(PROP_X + 0.25, 0, 0);
+    // flat things are turned partly toward the camera, or from ring-side they would be seen edge-on
+    if (L.shape === 'box' && L.size[0] < 0.1) group.rotation.y = -0.85;
+    const mat = toon(L.color), pieces = [];
+    const N = 6;
+    for (let i = 0; i < N; i++) {
+      const f = (i + 0.5) / N - 0.5;                        // -0.5 .. 0.5 along the cut
+      const pos = new T.Vector3(0, L.y, 0);
+      let geo;
+      if (L.shape === 'box') {
+        const w = L.size[0], h = L.size[1], d = L.size[2];
+        geo = L.axis === 'z' ? new T.BoxGeometry(w, h, d / N * 0.97) : new T.BoxGeometry(w, h / N * 0.97, d);
+        if (L.axis === 'z') pos.z = f * d; else pos.y += f * h;
+      } else if (L.shape === 'cyl') {
+        geo = new T.CylinderGeometry(L.size[0], L.size[0], L.size[1] / N * 0.95, 18);
+        pos.y += f * L.size[1];
+      } else {                                              // a drum on its side, its round face to the player
+        geo = new T.CylinderGeometry(L.size[0], L.size[0], L.size[1] / N * 0.95, 20);
+        geo.rotateZ(Math.PI / 2);
+        pos.x += f * L.size[1];
+      }
+      const m = new T.Mesh(geo, mat);
+      m.position.copy(pos);
+      m.userData.home = pos.clone();
+      m.userData.f = f;
+      group.add(m);
+      pieces.push(m);
+    }
+    const dark = toon(0x5a3d2b);
+    if (L.posts) {
+      const top = L.y + L.size[1] / 2;
+      [-1, 1].forEach(function (side) {
+        const post = new T.Mesh(new T.BoxGeometry(0.08, top, 0.08), dark);
+        post.position.set(0, top / 2, side * (L.size[2] / 2 + 0.06));
+        group.add(post);
+      });
+    }
+    if (L.stand) {
+      const h = L.y - (L.shape === 'drum' ? L.size[0] : L.size[1] / 2);
+      const stand = new T.Mesh(new T.CylinderGeometry(0.08, 0.16, h, 10), dark);
+      stand.position.y = h / 2;
+      group.add(stand);
+    }
+    props.add(group);
+    target = { group, pieces, look: L };
+    you.setPose('idle');
+  }
+
+  const STRIKE_POSE = { chop: 'throw', palm: 'push', head: 'lunge' };
+
+  function breakTarget(broke) {
+    const t = target;
+    if (!t) return Promise.resolve();
+    if (broke === 'wobble') {
+      return tween(900, function (k) { t.group.rotation.z = -Math.sin(k * Math.PI * 4) * 0.22 * (1 - k); });
+    }
+    // two halves for a crack, every slice for a smash; further and with more spin the harder it landed
+    const spread = broke === 'pieces' ? 1.6 : broke === 'smash' ? 0.9 : 0.35;
+    const spin = broke === 'pieces' ? 7 : broke === 'smash' ? 3 : 1;
+    const along = t.look.axis;
+    return tween(950, function (k) {
+      t.pieces.forEach(function (m, i) {
+        const home = m.userData.home;
+        const f = broke === 'split' ? (m.userData.f < 0 ? -0.5 : 0.5) : m.userData.f;
+        const fly = k * spread;
+        m.position.set(home.x + fly * (0.9 + (i % 3) * 0.25), Math.max(0.05, home.y + fly * 0.8 - k * k * (home.y + 0.6)), home.z);
+        m.position[along] += f * fly * 1.6;
+        m.rotation.set(f * spin * k, 0, -spin * k * (0.5 + (i % 2) * 0.5));
+      });
+    });
+  }
+
+  function trainShow(show) {
+    if (!ok || !show) return Promise.resolve();
+    if (show.kind === 'strike') {
+      you.setPose(STRIKE_POSE[show.strike] || 'push');
+      return wait(380).then(function () { return breakTarget(show.broke); }).then(function () {
+        you.setPose(show.broke === 'wobble' ? 'idle' : 'cheer');
+        return wait(350);
+      });
+    }
+    if (!bowls) return Promise.resolve();
+    if (show.kind === 'eat') {
+      you.setPose('grapple');                       // leaning in over the table
+      const b = addBowl(), y = b.position.y;
+      return tween(450, function (k) { b.position.y = y + (1 - ease(k)) * 0.6; }).then(function () {
+        you.setPose('cheer');
+        return wait(300);
+      }).then(function () { you.setPose('idle'); });
+    }
+    if (show.kind === 'hiccups') {
+      addBowl();
+      you.wobble = 1.8;
+      return tween(1300, function (k) {
+        you.group.position.y = Math.abs(Math.sin(k * Math.PI * 4)) * 0.18 * (1 - k);
+      }).then(function () { you.wobble = 0; you.group.position.y = 0; });
+    }
+    if (show.kind === 'stop') { you.setPose('cheer'); return wait(500); }
+    return Promise.resolve();
   }
 
   function frame(now) {
@@ -581,13 +969,15 @@ SUMO.world = (function () {
       if (k >= 1) { tweens.splice(i, 1); tw.resolve(); }
     }
     locked += (lockWant - locked) * Math.min(1, dt * 5);
-    sepNow += (headShortfall() - sepNow) * Math.min(1, dt * 6);
-    if (!tweens.length) place();
+    if (mode === 'ring') {
+      sepNow += (headShortfall() - sepNow) * Math.min(1, dt * 6);
+      if (!tweens.length) place();
+    }
     you.update(dt);
     opp.update(dt);
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
   }
 
-  return { init, reset, showTell, setBalance, playExchange, isOn: function () { return ok; } };
+  return { init, reset, showTell, setBalance, playExchange, training, trainObject, trainShow, isOn: function () { return ok; } };
 })();

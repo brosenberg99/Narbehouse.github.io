@@ -13,7 +13,7 @@ This file is the source of truth for the game. Update it when a decision changes
 | M0 | This file; match rules (`js/core`); rule tests and the press-counting bot | **Done 2026-11-22** |
 | M1 | Greybox playable match: menus, settings, pause, exit, both switch modes, both Power settings | **Built 2026-11-22; waiting for Bryan and Ben to play it** |
 | M2 | Character pipeline trial, then the player wrestler and two opponents in final style | Player body H-10 accepted 2026-12-02; opponents Mochi and Crane built; all three repainted clean toon; rebuilt for customization; all three in the game. **Done 2026-12-02** (Bryan accepted) |
-| M3 | Tournament loop, money, mini-game frame, Chanko Feast, Smash It | Not started |
+| M3 | Tournament loop, money, mini-game frame, Chanko Feast, Smash It | **Built 2026-12-03; waiting for Bryan and Ben to play it** (see "M3 notes") |
 | M4 | Shop, cosmetics, create-your-wrestler; Big Lift, Salt Toss, Stomp Along | Not started |
 | M5 | Full cast, arena art, sound, How to Play, graphics quality, balance | Not started |
 | M6 | Hub registration, pull request, Ari's playtest | Not started |
@@ -157,9 +157,14 @@ All five share one frame: intro card, rounds, result card, payout.
 
 ## Tournament and money (M3, M4)
 
-- A tournament is 5 days. Each day: Today's Training (the offered game, or Pick Another), then a match.
+- A tournament is 5 days. Each day: Today's Training (the offered game, Pick Another, or Skip Training), then a match.
+  Skipping goes straight to the match with no training prize and no boost (Bryan, 2026-12-03).
 - Ranks rise with results. Plain names are spoken alongside the sumo terms.
 - Money comes as prize envelopes: wins, losses (smaller), mini-games, finishing a tournament.
+- Built in M3 (numbers are a first guess, tuned after play; `js/core/career.js`): a win pays 50 coins, a loss 20,
+  training 5 to 39 by score, finishing 50 + 10 per win (+100 for five of five). Ranks only go up: three wins of five
+  moves up one rank, five of five two. The five days meet the cast weakest to strongest, champion last; the full cast
+  (M5) will pick by rank. Training boosts that day's match by up to 15% strength. Free Play pays nothing.
 - The shop has categories (Belt, Hair, Headwear, Face, Ceremony Apron, Entrance, Salt) as paged 3x3
   picture grids. Scanning onto an item shows it on your wrestler. Items you can afford come first;
   the rest say how much more they need. Prices are simple and nothing is ever lost.
@@ -265,16 +270,18 @@ the code's MIT licence. A Japanese speaker checks the call script and pronunciat
 | `js/core/opponents.js` | The cast, their intent and what they show |
 | `js/core/meter.js` | Power meter maths and the freezable clock |
 | `js/core/words.js` | Rule results to short spoken lines |
+| `js/core/career.js` | Tournament days, ranks, prize money; a tournament lives on the wrestler in the save |
+| `js/core/training.js` | The mini-games, all with one shape (`create`, `view`, `meter`, `choose`, `result`) |
 | `js/settings.js` | The game's own settings and saved progress |
 | `js/sound.js` | SafeAudio effects; speech helpers over the Hub voice manager |
-| `js/world.js` | three.js ring; the real wrestlers (three builds, painted from region maps, faces drawn) and the greybox fallback; shows what the rules decided |
+| `js/world.js` | three.js ring and the training scenes (props, breaking objects); the real wrestlers (three builds, painted from region maps, faces drawn) and the greybox fallback; shows what the rules decided |
 | `models/` | `<build>.glb`, `<build>-regions.png`, `builds.json`, `faces.json`, `poses.json` (written by `Assets/tools/blender/export_game.py`) |
 | `js/input.js` | Switch input: shared choice scan, plus the meter press |
 | `js/ui.js` | Screens, the match bar, settings rows |
-| `js/game.js` | Match flow: intro, choose, meter, resolve, over, paused |
+| `js/game.js` | Flow of play: the match, the training frame, the tournament days, Pause, the meter |
 | `tests/dom-smoke.cjs` | Whole sessions through the real page (needs jsdom) |
 | `tests/bot.cjs` | Plays bouts through the rules and counts presses |
-| `tests/*.test.cjs` | Rule tests |
+| `tests/*.test.cjs` | Rule tests (`career.test.cjs`: tournament, money, both training games) |
 
 `js/core` modules load in Node (`require`) and in the page (`window.SUMO.<name>`). They have no
 page, no timers and no unseeded luck, so the same seed always plays the same bout.
@@ -350,8 +357,13 @@ To play it: `npm start` in the repo root, then open
 
 1. Is a fourth move (Brace, to win back Balance) worth a fifth scan stop?
 2. Should two-switch play get a faster optional layout later, with Space and Enter as two direct moves?
-3. Final rank names and the full opponent cast.
+3. The full opponent cast. (Rank names, Bryan 2026-12-03: keep the plain names for now, each with its sumo term:
+   Beginner, Learner, Third Division, Rising Star, Pro, Top Division, Junior Champion, Champion in Waiting, Champion,
+   Grand Champion.)
 4. Gentle bouts last 3 to 4 choices. Is that too short to feel like a match?
+5. ~~Skip training?~~ Decided (Bryan, 2026-12-03): yes, Skip Training on the day card.
+6. ~~Restart in tournaments?~~ Decided (Bryan, 2026-12-03): do what the Hub's football and baseball seasons do. Pause in
+   a tournament has no Restart, and a match or training game left part-way resumes where it stopped.
 
 ### Contact poses with an opponent (2026-11-23)
 
@@ -510,3 +522,78 @@ What Bryan decided in "Customization" is now in the models and the loader (Bryan
   their sizes allow, the wrestlers ease that much further apart (`headShortfall`, `sepNow` in `world.js`).
   Authored pairs already keep their heads apart, so their spacing is unchanged.
 
+## M3 notes (2026-12-03)
+
+What exists: main menu (Start / Continue Tournament, Free Play, How to Play, Settings, Exit Game; the card shows rank
+and coins). Free Play (Match, Friendly Match, Training, Back). A tournament day card (Day n of 5, rank, coins,
+today's opponent; Training: the offered game, Pick Another Training, Main Menu; once trained, Wrestle). Training
+intro card, rounds, result card with the prize envelope and the boost, then straight to the match. Match result
+cards in a tournament pay an envelope and offer Next Day (Finish Tournament on day 5). Tournament end card: record,
+finishing envelope, the tournament's total, promotion. Everything is saved as it happens.
+
+**Tournaments follow the Hub's season games** (football and baseball save after every play and have no Restart in
+Pause): in a tournament, Pause has Continue, Settings, How to Play, I Need Help, Main Menu ("Saved: carry on from
+here later") and Exit Game. The match or training game under way is kept with the day (`day.live`) and saved after
+every exchange or round, so Main Menu, closing the game or a crash all come back to the same exchange, ring position
+and bowls. Free Play keeps Restart Match and Restart Training.
+
+The mini-game frame: every game is a rule module with one shape (`js/core/training.js`) and the page runs them all
+the same way (`game.js` training section): intro card, rounds, result card, payout. Each round is a CHOICE (opens on
+the blank, no deadline, Pause is the last stop); Power: Timed Press adds the shared meter after a pick where the game
+asks for it. Big Lift, Salt Toss and Stomp Along (M4) only need a rule module and their props.
+
+- **Chanko Feast**: the first bowl is free; then One More Bowl or Stop Here, at most 7 picks. Bowls 2 and 3 are safe;
+  from bowl 4 each may bring the hiccups (15%, 28%, 42%, 58%, 75%), which ends the feast and keeps half the bowls.
+  The risk is always said in words on the button ("Hiccup risk: some"). Stopping at 4 or 5 pays best on average,
+  so it is a real push-your-luck choice. No meter (as decided).
+- **Smash It**: three objects, one for each strike, shuffled. The rule is one word in each name: Chop thin things,
+  Palm heavy things, Headbutt paper things. Right strike: 10 points (Timed Press: 7 to 13, and it breaks harder);
+  wrong strike: it wobbles, 3 points. Opponents: Gentle names the good strike, as in a match.
+- 3D: the player stands alone with placeholder props (a table with a stew pot and a growing stack of bowls; each
+  object built of six slices that crack in two, smash, or fly to pieces by how hard the strike landed). Strike poses
+  reuse the match poses (Chop = throw, Palm = push, Headbutt = lunge) until M5 animation. Flat objects are turned
+  toward the camera so they read from ring-side.
+
+Checked 2026-12-03: rule tests (40); `tests/dom-smoke.cjs` now also plays a whole tournament by two switches (Pick
+Another, Skip Training, Pause inside a training round with no Restart, leaving mid-bout and reloading the page,
+promotion) and a Free Play Smash It by one switch with
+Timed Press; Chrome through Playwright at 1280x800 and 760x540 with the real models. Not checked: real switches,
+Firefox, a tablet, inside the Hub frame, speech by ear.
+
+Fixed on the way: `world.js` called `fetch` before checking it exists, so a page without it (the jsdom smoke test)
+crashed at start instead of falling back to the greybox. The smoke test had not been run since M2.
+
+### Side-step staging (Bryan, 2026-12-03)
+
+Bryan: the side-step read as a turn back, not a side-step; the bodies should move differently relative to each other,
+not the animation. The authored pair already says how (`poses.json` duos: after a sidestep the charger stands 0.92 m
+BEHIND the dodger, in the `lunge` pose, facing away), but the game played the pose with the charger still in front.
+A winning side-step now plays in four steps (`playDodge` in `world.js`, ~2.4 s):
+
+1. The dodger steps aside, away from the camera; the charger leans into its push, drifting toward the camera.
+2. The charger rushes past in front of the dodger (`lunge`) and ends up behind them.
+3. The dodger turns and shoves their back (`sidestep`); the charger stumbles on, off balance.
+4. The charger turns, walks back round in front of the dodger to its own side, and they lock up at the new ring
+   position. When the side-step ends the bout the charger stumbles on out of the ring instead, or sits down (a fall).
+
+The passing lanes keep about 1.15 m between centres, so bodies never meet. Wrestlers now carry `fwd`, `dz` and `yaw`
+(off the ring line for a moment); all are 0 outside a side-step. Poses are unchanged.
+
+### Positioning review of every exchange (Bryan, 2026-12-03)
+
+After the side-step, every exchange and ending was frozen at its contact moment in Chrome (a hand-driven clock on the
+3D world) and checked. Fine as they were: push wins (the authored push pair), push clashes, falls, push-outs.
+Fixed in `world.js`:
+
+- **Throw win** played like a push (the loser driven straight back). Now `playThrow` uses the authored pair: the loser
+  swings round to the thrower's side (`thrown`, 1.1 m across, 0.65 m out), and the pair pivots about 35 degrees as it
+  happens so the thrown wrestler is beside the thrower from ring-side, not in front of them. Then they stagger back to
+  the line. Throw Out tosses them on from there; Throw Down sits them down there.
+- **Two side-steps** turned both wrestlers half away. Now they circle each other, locked together, a third of a turn
+  round the clash point (`circle`, `orbit`); the next circle swings back, so the ring never drifts far round.
+- **Two throws** stood apart with hands down. Now they lock up belt to belt (grapple).
+- **A side-step that did not land** (beaten or held) showed the after-dodge shove pose turned toward nobody. Now it is
+  a short step aside that gets caught.
+- **Ring-outs** sank the loser into the clay from the first step (height fell with distance moved). Feet now stay on
+  the clay until past its edge, then follow the sloped side. Losers slide 1.25 m out (was 1.9), just past the rope,
+  so they stay in frame (they were half off-screen even at 1280 px).

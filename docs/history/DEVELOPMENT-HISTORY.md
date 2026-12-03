@@ -5382,3 +5382,67 @@ Verification:
   Heads met without passing through, each ending played its pose, and there were no console errors.
 - Rule tests pass.
 - Not run on a device or in Electron. Electron port: not needed yet.
+
+### 2026-12-03 — Benny's Sumo Stars: M3 (tournament, prize money, training frame, Chanko Feast, Smash It)
+
+Scope: Bryan asked to continue Sumo Stars; M3 from the game's DESIGN.md. Unlisted game on the `sumo-stars` branch.
+
+- `js/core/career.js` (new): tournament days, draft rank names, prize envelopes, promotion (ranks never go down).
+- `js/core/training.js` (new): the training games with one shared shape; Chanko Feast and Smash It.
+- `js/core/rng.js`: seeded `shuffle`.
+- `js/settings.js`: the save gives each wrestler money, rank and a running tournament; older saves are upgraded in place.
+- `js/game.js`: one flow for matches, training rounds and tournament days; the meter is shared by both.
+- `js/ui.js`, `css/sumo.css`: new main menu, Free Play, day card, training pick / intro / round / result, tournament
+  end; a training choice bar (Pause last); Pause offers Restart Training during training.
+- `js/world.js`: training scenes (table and bowls, breakable objects); no crash when `fetch` is missing.
+- `index.html`: the two new rule files; version strings.
+- `tests/career.test.cjs` (new), `tests/dom-smoke.cjs` (new menus; a whole tournament; Smash It with Timed Press).
+- `DESIGN.md`: status, money numbers, M3 notes, open questions 5 and 6.
+
+Verification:
+- Rule tests pass (38). The smoke test passes all three sessions (jsdom 24).
+- Chrome through Playwright with the real models: Chanko and Smash It scenes, a strike with the meter, the day card at 760x540; no console errors.
+- Not run on a device, with real switches or in Electron. Electron port: not needed yet (unlisted).
+
+### 2026-12-03 — Benny's Sumo Stars: Skip Training; tournaments without Restart, resumed where they stopped
+
+Scope: Bryan's decisions on the M3 open questions: let Ben skip training; for Restart, do what the Hub's football and
+baseball seasons do (no Restart in Pause; a season game saves as it goes and resumes); keep the draft rank names with
+their sumo terms.
+
+- `js/core/career.js`: `skip` (no training prize or boost), `live` (the match or training game under way, kept with the day).
+- `js/game.js`: Skip Training starts the match; tournament bouts and training games save after every exchange or round
+  and resume from the day card or Continue Tournament; Restart does nothing in a tournament.
+- `js/ui.js`: Skip Training on the day card; tournament Pause has no Restart and says Main Menu is saved.
+- `js/world.js`: a resumed bout stands at its ring position; a resumed feast has its bowls on the table.
+- `tests/career.test.cjs`, `tests/dom-smoke.cjs` (Skip Training on day 4; leave mid-bout, reload, carry on); `DESIGN.md`.
+
+Verification: rule tests pass (40); smoke test passes all three sessions; in Chrome a Chanko Feast left after two bowls
+resumed after a page reload with two bowls on the table. Electron port: not needed yet (unlisted).
+
+### 2026-12-03 — Benny's Sumo Stars: a side-step that looks like one
+
+Scope: Bryan asked for the side-step to read as a side-step, not a turn back, by moving the bodies rather than
+changing the animation.
+
+- `js/world.js`: `playDodge`: the dodger steps aside, the charger rushes past in front and ends up behind (the authored
+  sidestep/lunge spacing), gets shoved in the back, then walks back round to its side; bout-ending side-steps stumble out
+  or fall. Wrestlers gain `fwd`, `dz`, `yaw` offsets used only there.
+- `DESIGN.md`: "Side-step staging".
+
+Verification: in Chrome with the real models, both directions (player dodging Mochi, Mochi dodging the player) were
+screenshotted at each step; no bodies passed through each other and there were no console errors. Rule tests and the smoke test pass.
+Electron port: not needed yet (unlisted).
+
+### 2026-12-03 — Benny's Sumo Stars: positioning review of every exchange
+
+Scope: Bryan asked for a quick review of the other animations for positioning quirks after the side-step fix.
+
+- `js/world.js`: `playThrow` (authored throw spacing, pivoting pair, Throw Out / Throw Down from there); `circle` for two
+  side-steps (pair `orbit`); two throws lock up; a failed side-step is a caught step aside; feet stay on the clay until
+  its edge; ring-out slide shortened so losers stay in frame.
+- `DESIGN.md`: "Positioning review of every exchange".
+
+Verification: in Chrome with the real models, each case was frozen at its contact moment and screenshotted (throw both
+ways, circle, held side-step, push-out, throw-out); no bodies passed through each other. Rule tests and the smoke test pass.
+Electron port: not needed yet (unlisted).

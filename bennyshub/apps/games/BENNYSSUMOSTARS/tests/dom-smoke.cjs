@@ -14,6 +14,9 @@
  *   > How to Play > Back > Main Menu > Settings from the menu > Back > Exit Game.
  * Session 2, one switch (Auto Scan, Enter only) with Power: Timed Press:
  *   a whole bout; each meter stop is a press held for a while, and its late release changes nothing.
+ * Session 3, two switches: a whole tournament (training then a match each day, Pick Another, Pause inside a
+ *   training round (no Restart), Skip Training, leaving mid-bout and reloading the page (the bout carries on from
+ *   the save), prize money, the end card, promotion).
  * Any script error fails the run.
  *
  * jsdom is not a hub dependency:  JSDOM=<dir>/node_modules/jsdom node tests/dom-smoke.cjs
@@ -86,7 +89,7 @@ function stub(w, errors) {
   w.HTMLCanvasElement.prototype.getContext = function () { const c = fakeContext(); c.canvas = this; return c; };
 }
 
-async function open(scan, settings) {
+async function open(scan, settings, store) {
   const errors = [];
   const vc = new VirtualConsole();
   vc.on('jsdomError', e => { if (!/Not implemented|Could not load link/.test(e.message)) errors.push('jsdom: ' + e.message); });
@@ -97,6 +100,7 @@ async function open(scan, settings) {
     beforeParse(w) {
       w.localStorage.setItem('narbe-scan-settings', JSON.stringify(Object.assign({ autoScan: false, scanSpeedIndex: 0, inputSensitivityIndex: 0 }, scan)));
       if (settings) w.localStorage.setItem('sumostars:settings:v1', JSON.stringify(settings));
+      for (const k of Object.keys(store || {})) w.localStorage.setItem(k, store[k]);
       stub(w, errors);
     },
   });
@@ -148,7 +152,11 @@ async function twoSwitches() {
   await t.enter();
   assert.equal(S.ui.current(), 'menu', 'Enter on the blank does nothing');
   await t.space();
-  assert.equal(t.id(), 'menu:play');
+  assert.equal(t.id(), 'menu:tour');
+  await t.to('menu:free');
+  await t.enter();
+  assert.equal(S.ui.current(), 'free');
+  await t.to('free:match');
   await t.enter();
   assert.equal(S.ui.current(), 'pick');
   assert.equal(t.id(), null, 'pick opens blank');
@@ -275,7 +283,9 @@ async function oneSwitchTimed() {
 
   // Auto Scan walks the menu by itself; Enter chooses.
   assert.equal(t.id(), null);
-  await t.until(() => t.id() === 'menu:play', 'Auto Scan to reach Play Match', 4000);
+  await t.until(() => t.id() === 'menu:free', 'Auto Scan to reach Free Play', 6000);
+  await t.enter();
+  await t.until(() => t.id() === 'free:match', 'Auto Scan to reach Match', 4000);
   await t.enter();
   await t.until(() => t.id() === 'pick:crane', 'Auto Scan to reach Windy Crane', 6000);
   await t.enter();
@@ -312,15 +322,159 @@ async function oneSwitchTimed() {
   const r = S.save.record('crane');
   assert.equal(r.wins + r.losses, 1, 'the result was saved');
 
+  // Free Play Smash It with Timed Press: the meter follows each strike; Free Play pays nothing.
+  const money = S.save.wrestler().money;
+  await t.until(() => t.id() === 'result:menu', 'Auto Scan to reach Main Menu', 6000);
+  await t.enter();
+  await t.until(() => t.id() === 'menu:free', 'Auto Scan to reach Free Play', 6000);
+  await t.enter();
+  await t.until(() => t.id() === 'free:train', 'Auto Scan to reach Training', 6000);
+  await t.enter();
+  await t.until(() => t.id() === 'tpick:smash', 'Auto Scan to reach Smash It', 6000);
+  await t.enter();
+  assert.equal(S.ui.current(), 'trainIntro');
+  await t.until(() => t.id() === 'tintro:start', 'Auto Scan to reach Start', 6000);
+  await t.enter();
+  let strikes = 0;
+  for (;;) {
+    await t.until(() => ['tchoose', 'tover'].includes(S.game.phase()), 'the next object', 15000);
+    if (S.game.phase() === 'tover') break;
+    assert.equal(t.id(), null, 'every round opens on the blank');
+    await t.until(() => t.id() === 'train:palm', 'Auto Scan to reach Palm', 8000);
+    await t.enter();
+    assert.equal(S.game.phase(), 'meter', 'the meter follows a strike');
+    await sleep(100);
+    t.ev('keydown', 'Space');
+    await sleep(10);
+    assert.equal(S.game.phase(), 'tresolve', 'Space stops the meter too');
+    t.ev('keyup', 'Space');
+    strikes += 1;
+    assert.ok(strikes <= 3);
+  }
+  assert.equal(S.ui.current(), 'trainResult');
+  assert.match(q('.card-body').textContent, /no prizes/);
+  assert.equal(S.save.wrestler().money, money, 'Free Play pays nothing');
+
   assert.deepEqual(t.errors, [], 'no script errors');
   t.close();
-  return { choices, stops };
+  return { choices, stops, strikes };
+}
+
+// A whole tournament by two switches: training then a match each day, prize money, the end card. Pause works inside a
+// training round, the tournament is saved as it goes (a reload continues it), and the rank goes up on a winning record.
+async function tournament() {
+  let t = await open({ autoScan: false });
+  let S = t.S;
+  const q = sel => t.w.document.querySelector(sel);
+  await t.space();
+  assert.equal(t.id(), 'menu:tour');
+  assert.match(t.focusText(), /Start Tournament/);
+  await t.enter();
+  assert.equal(S.ui.current(), 'tour');
+  assert.equal(t.id(), null, 'the day card opens blank');
+
+  let trainedPicks = 0;
+  for (let day = 1; day <= 5; day++) {
+    assert.match(q('.card-title').textContent, new RegExp('Day ' + day + ' of 5'));
+    const offer = S.career.today(S.save.wrestler()).offer;
+    if (day === 4) {                                         // Skip Training: straight to the match, no boost
+      await t.to('tour:skip'); await t.enter();
+      assert.ok(S.career.today(S.save.wrestler()).skipped);
+      assert.equal(S.game.activity(), 'match');
+    } else if (day === 2) {                                         // Pick Another: the other game
+      await t.to('tour:other'); await t.enter();
+      assert.equal(S.ui.current(), 'trainPick');
+      await t.to('tpick:' + (offer === 'chanko' ? 'smash' : 'chanko')); await t.enter();
+    } else {
+      await t.to('tour:train'); await t.enter();
+    }
+    if (day !== 4) {
+    assert.equal(S.ui.current(), 'trainIntro');
+    await t.to('tintro:start'); await t.enter();
+    let paused = false;
+    for (;;) {
+      await t.until(() => ['tchoose', 'tover'].includes(S.game.phase()), 'the next training round', 15000);
+      if (S.game.phase() === 'tover') break;
+      assert.equal(t.id(), null, 'every training round opens on the blank');
+      const ids = S.ui.scannables().map(i => i.id);
+      assert.equal(ids[ids.length - 1], 'train:pause', 'Pause is the last stop');
+      assert.ok(ids.length <= 5, 'at most four choices and Pause');
+      if (!paused) {                                         // Pause inside a round, then Continue to the same round
+        paused = true;
+        const before = q('.hud-caption').textContent;
+        await t.to('train:pause'); await t.enter();
+        assert.equal(S.ui.current(), 'pause');
+        assert.equal(q('[data-id="pause:restart"]'), null, 'no Restart in a tournament');
+        await t.to('pause:continue'); await t.enter();
+        assert.equal(S.game.phase(), 'tchoose');
+        assert.equal(q('.hud-caption').textContent, before, 'the same round is waiting');
+      }
+      let want;
+      if (S.game.trainGame().id === 'chanko') want = S.game.trainState().bowls >= 3 ? 'train:stop' : 'train:more';
+      else want = 'train:' + q('.train-choices .hinted').dataset.choice;
+      await t.to(want); await t.enter();
+      trainedPicks += 1;
+    }
+    assert.equal(S.ui.current(), 'trainResult');
+    assert.match(q('.card-body').textContent, /Prize envelope: \d+ coins?/);
+    assert.ok(S.career.today(S.save.wrestler()).trained, 'today is trained');
+
+    await t.to('tres:match'); await t.enter();
+    }
+    let left = false;
+    for (;;) {
+      await t.until(() => ['choose', 'over'].includes(S.game.phase()), 'the next exchange', 15000);
+      if (S.game.phase() === 'over') break;
+      if (day === 3 && !left && S.game.state().n >= 2) {     // leave mid-bout, reload the page, and carry on
+        left = true;
+        const n = S.game.state().n, pos = S.game.state().pos;
+        await t.to('move:pause'); await t.enter();
+        assert.equal(q('[data-id="pause:restart"]'), null, 'no Restart Match in a tournament');
+        await t.to('pause:menu'); await t.enter();
+        const saved = t.w.localStorage.getItem('sumostars:v1');
+        t.close();
+        t = await open({ autoScan: false }, null, { 'sumostars:v1': saved });
+        S = t.S;
+        await t.space();
+        assert.match(t.focusText(), /Continue Tournament/);
+        assert.match(t.focusText(), /Day 3 of 5/);
+        await t.enter();
+        await t.until(() => S.game.phase() === 'choose', 'the resumed bout', 15000);
+        assert.equal(S.game.state().n, n, 'the same exchange, not a new bout');
+        assert.equal(S.game.state().pos, pos, 'the same ring position');
+        continue;
+      }
+      const hinted = q('.move-btn.hinted .move-name').textContent;
+      await t.to('move:' + { Push: 'push', Throw: 'throw', 'Side-step': 'side' }[hinted]); await t.enter();
+    }
+    assert.equal(S.ui.current(), 'result');
+    assert.match(q('.card-body').textContent, /Prize envelope: 50 coins/, 'a win pays its envelope');
+    if (day === 3) assert.ok(left, 'the mid-bout reload was exercised');
+
+    await t.to('result:next');
+    assert.match(t.focusText(), day === 5 ? /Finish Tournament/ : /Next Day/);
+    await t.enter();
+  }
+  assert.equal(S.ui.current(), 'tourEnd');
+  assert.match(q('.card-title').textContent, /perfect tournament/);
+  assert.match(q('.card-body').textContent, /Promoted to Third Division/);
+  const wr = S.save.wrestler();
+  assert.equal(wr.tour, null);
+  assert.equal(wr.rank, 2);
+  assert.ok(wr.money >= 5 * 50 + 50 + 5 * 10 + 100, 'five wins, the finishing envelope and the perfect bonus: ' + wr.money);
+  await t.to('tend:menu'); await t.enter();
+  assert.match(q('.card-body').textContent, /Third Division/);
+  assert.deepEqual(t.errors, [], 'no script errors');
+  t.close();
+  return { money: wr.money, trainedPicks };
 }
 
 (async function () {
   const a = await twoSwitches();
   console.log('ok  two switches: menu > bout (' + a.choices + ' choices) > pause > settings > help > exit');
   const b = await oneSwitchTimed();
-  console.log('ok  one switch, Timed Press: bout of ' + b.choices + ' choices, ' + b.stops + ' meter stops');
+  console.log('ok  one switch, Timed Press: bout of ' + b.choices + ' choices, ' + b.stops + ' meter stops; Smash It, ' + b.strikes + ' meter strikes');
+  const c = await tournament();
+  console.log('ok  tournament: 5 days, ' + c.trainedPicks + ' training picks, a skip, a mid-bout reload, ' + c.money + ' coins, promoted');
   process.exit(0);
 })().catch(e => { console.error('FAILED', e && e.stack || e); process.exit(1); });
