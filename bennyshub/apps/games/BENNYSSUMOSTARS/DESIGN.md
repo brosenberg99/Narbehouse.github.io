@@ -636,3 +636,14 @@ move". Cause: the tell. `showTell` played the opponent's move pose, and the `sid
 the player answered with Throw no side-step happened at all. The real models now show that tell by staying in the
 clinch and shuffling from foot to foot, glancing aside (`shuffle` in `world.js`). The sidestep pose is only played by
 `playDodge`, after a dodge that lands. (The greybox keeps its own stepping side-step tell.)
+
+### The ritual before a bout: a filmed stomp (Bryan, 2026-12-04)
+
+Bryan filmed himself doing a stomp; `Assets/tools/mocap.py --video` reads the body pose from
+the clip and `retarget.py` puts it on the standard build, with the leg lift made 40% bigger (Bryan's pick) and one
+repetition cut out: `Stomp` in `models/clips.json` (7.4 s at 15 fps: squat, right stomp, left stomp, stand).
+`world.ritual()` plays it before every new bout: both wrestlers stand 0.75 back from their lines, turned to the camera
+(a sideways leg lift cannot be seen from ring-side when they face each other), the opponent 0.3 s behind, then they
+turn and walk in (`Walk_Loop`) while the intro line is spoken. A bout carried on from a save has no ritual. Without
+`clips.json`, or with the greybox wrestlers, nothing changes. The clip was made on the standard build and plays on
+all three. Bryan also wants the stomp in Stomp Along (M4). Either switch, on the press, skips the ritual (release swallowed, as for the power meter): the stomping stops where it is and they come in over 0.45 s. Unskipped it adds about 9 s to a bout. Open: `clips.json` is 125 KB of plain numbers and is not in the offline list.

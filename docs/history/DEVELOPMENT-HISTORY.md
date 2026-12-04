@@ -5481,3 +5481,22 @@ Follow-up the same day (Bryan played it: "nearly perfect", bowl a little bigger)
 (44vmin, was 340 px / 36vmin); `js/world.js` the camera looks 1.3 m higher during Chanko Feast only, so the wrestler and
 table sit below the bowl and above the caption; `index.html` versions; `DESIGN.md`. Checked in Chrome at 1280x800 and
 1920x1080. Electron port: not needed yet (unlisted).
+
+### 2026-12-04 — Benny's Sumo Stars: a stomping ritual before each bout, from a filmed move
+
+Scope: first motion clips in the game. Bryan filmed himself doing a sumo stomp; the body pose was read from the video
+and put on the wrestler, with the leg lift made 40% bigger (his pick). His decisions: the stomp belongs in the arena
+intro (and possibly Stomp Along later); a press skips it.
+
+- `models/clips.json` (new, 125 KB): `Stomp` (7.4 s: squat, right stomp, left stomp, stand) and three library clips
+  (`Idle_Loop`, `Walk_Loop`, `Hit_Chest`) from the earlier trial. Optional: without the file nothing changes.
+- `js/world.js`: motion clips on the real models (`playClip`, `stopClip`, `clipSeek`; `?clip=<name>` shows one in
+  place of the idle pose); `ritual()` (both stand back from their lines, turned to the camera, stomp, the opponent
+  0.3 s behind, then turn and walk in); `skipRitual()`.
+- `js/game.js`: a new bout opens with the ritual while the intro line is spoken; a bout carried on from a save does
+  not. `js/input.js`: either switch skips the ritual on the press, release swallowed (as for the power meter).
+- `index.html`: version strings. `DESIGN.md`: "The ritual before a bout: a filmed stomp".
+
+Verification: rule tests pass (42); in Chrome (Playwright) the ritual plays on all three builds and a press 2.6 s in
+ends it within a second with nothing stepped in the scan; Bryan played it ("looks good"). Not checked: the smoke
+test, real switches, Ben. `clips.json` is not in the offline list. Electron port: not needed yet (unlisted).

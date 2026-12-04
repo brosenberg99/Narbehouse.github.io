@@ -74,7 +74,9 @@ SUMO.game = (function () {
     else if (boost > 0) line += ' Your training makes you a little stronger today.';
     SUMO.ui.show('match', { say: '' });
     SUMO.ui.match.caption(line);
-    Promise.all([SUMO.voice.say(line, 6000), delay(900)]).then(function () {
+    // a new bout opens with the stomping ritual; a bout carried on from a save goes straight back in
+    const ritual = saved && s.n > 0 ? null : SUMO.world.ritual();
+    Promise.all([SUMO.voice.say(line, 6000), delay(900), ritual]).then(function () {
       if (my === token && phase === 'intro') exchange();
     });
   }
@@ -444,6 +446,9 @@ SUMO.game = (function () {
     inBout: function () { return activity === 'match' && !!s && phase !== 'over'; },
     inPlay: function () { return activity !== null; },
     meterRunning: function () { return phase === 'meter' || phase === 'rim'; },
+    // the stomping before a bout: any switch press skips it
+    ritualRunning: function () { return phase === 'intro' && SUMO.world.ritualOn(); },
+    skipRitual: function () { if (SUMO.world.skipRitual()) SUMO.sound.blip(); },
     phase: function () { return phase; },
     state: function () { return s; },
     trainState: function () { return ts; },

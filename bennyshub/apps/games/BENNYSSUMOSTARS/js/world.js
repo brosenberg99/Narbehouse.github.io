@@ -169,9 +169,17 @@ SUMO.world = (function () {
   }
   function getJSON(src) { return fetch(src).then(function (r) { if (!r.ok) throw new Error(src + ' ' + r.status); return r.json(); }); }
 
+  /* Motion clips (trial): models/clips.json, written by Assets/tools/blender/retarget.py from Quaternius' animation
+     library. Per clip: fps, frames, bones {name: [[w, x, y, z] per frame]} on top of each bone's rest turn (the same
+     form as poses.json, helper bones included) and pelvis [[x, y, z] per frame] in the pelvis' own rest axes.
+     Optional: without the file nothing changes. ?clip=<name> plays one in place of the idle pose, to look at it. */
+  let CLIPS = null;
+  const DEBUG_CLIP = (typeof location !== 'undefined' && /[?&]clip=(\w+)/.exec(location.search || '') || [])[1] || null;
+
   function loadModel() {
     const Loader = T && T.GLTFLoader, Utils = T && T.SkeletonUtils;
     if (!Loader || !Utils || typeof fetch !== 'function' || location.protocol === 'file:') return Promise.resolve(null);
+    getJSON('models/clips.json').then(function (c) { CLIPS = c; }).catch(function () { CLIPS = null; });
     return Promise.all([getJSON('models/builds.json'), getJSON('models/faces.json'), getJSON('models/poses.json')]).then(function (j) {
       const infos = j[0].builds, P = j[2].poses;
       const names = Object.keys(infos);
@@ -334,6 +342,33 @@ SUMO.world = (function () {
     const cur = {}, want = {};
     names.forEach(function (n) { cur[n] = bones[n].rest.clone(); want[n] = bones[n].rest.clone(); });
     let floorNow = 0, floorWant = 0, gapNow = HALF_GAP.idle + belly, gapWant = HALF_GAP.idle + belly, poseKey = 'idle';
+    const pelvis = bones.pelvis || null, pelvisRest = pelvis ? pelvis.bone.position.clone() : null;
+    const _a = new T.Quaternion(), _b = new T.Quaternion(), _v = new T.Vector3(), _w = new T.Vector3();
+    let clipT = 0, clipWas = null;
+    // Set `want` from a clip at its present time. Returns false when there is no such clip.
+    function driveClip(name, dt) {
+      const clip = CLIPS && CLIPS[name];
+      if (!clip || clip.frames < 2) return false;
+      if (clipWas !== name) { clipT = 0; clipWas = name; }
+      // clipSeek: the clip's time is set from outside (a ritual runs on real time, like every tween)
+      if (self.clipSeek != null) clipT = self.clipSeek; else clipT += dt;
+      const last = clip.frames - 1, loop = /_Loop$/.test(name) || self.clipLoop;
+      let f = clipT * clip.fps;
+      f = loop ? f % last : Math.min(f, last - 0.001);
+      const i = Math.floor(f), a = f - i;
+      names.forEach(function (n) {
+        const tr = clip.bones[n];
+        want[n].copy(bones[n].rest);
+        if (!tr) return;
+        _a.set(tr[i][1], tr[i][2], tr[i][3], tr[i][0]); _b.set(tr[i + 1][1], tr[i + 1][2], tr[i + 1][3], tr[i + 1][0]);
+        want[n].multiply(_a.slerp(_b, a));
+      });
+      if (pelvis && clip.pelvis) {
+        _v.fromArray(clip.pelvis[i]); _w.fromArray(clip.pelvis[i + 1]);
+        pelvis.bone.position.copy(pelvisRest).add(_v.lerp(_w, a).applyQuaternion(pelvis.rest));
+      }
+      return true;
+    }
     const self = {
       group, wobble: 0, tip: 0, out: 0, fwd: 0, dz: 0, yaw: 0, seed: Math.random() * 10, real: true,
       get gap() { return gapNow * MODEL_SCALE; },
@@ -362,8 +397,15 @@ SUMO.world = (function () {
         names.forEach(function (n) { cur[n].copy(want[n]); });
         floorNow = floorWant; gapNow = gapWant;
       },
+      // a motion clip in place of the held pose: playClip('Walk_Loop'), stopClip() goes back to the pose
+      clip: null, clipLoop: false, clipSeek: null,
+      playClip: function (name, loop) { self.clip = name; self.clipLoop = !!loop; self.clipSeek = null; clipWas = null; },
+      stopClip: function () { self.clip = null; self.clipSeek = null; self.setPose(self.pose || 'idle'); },
       update: function (dt) {
-        const k = Math.min(1, dt * 7);
+        const clipName = self.clip || (DEBUG_CLIP && self.pose === 'idle' ? DEBUG_CLIP : null);
+        const moving = clipName ? driveClip(clipName, dt) : false;
+        if (!moving && clipWas) { clipWas = null; if (pelvis) pelvis.bone.position.copy(pelvisRest); if (DEBUG_CLIP) self.setPose(self.pose); }
+        const k = Math.min(1, dt * (moving ? 20 : 7));     // a clip is followed closely, a pose is eased into
         names.forEach(function (n) { cur[n].slerp(want[n], k); bones[n].bone.quaternion.copy(cur[n]); });
         floorNow += (floorWant - floorNow) * k;
         gapNow += (gapWant - gapNow) * k;
@@ -477,7 +519,7 @@ SUMO.world = (function () {
   // Two poses that were not authored as a pair (a grapple against a push tell, a push against a throw) can bring
   // the heads together. Measured per build and pose at load (head centre and size), the extra distance that keeps
   // the heads apart is added to the spacing, eased so the wrestlers shuffle apart rather than jump.
-  let sepNow = 0;
+  let sepNow = 0, apart = 0;       // apart: both stood back from their lines by this much (the ritual before a bout)
   function headShortfall() {
     if (!you.real || !opp.real) return 0;
     const a = you.head, b = opp.head;
@@ -496,8 +538,8 @@ SUMO.world = (function () {
     // real wrestlers stand as close as their poses were authored (bellies meet); greybox ones at GAP
     const gy = you.real ? you.gap + sepNow / 2 : GAP, go = opp.real ? opp.gap + sepNow / 2 : GAP;
     // fwd, dz and yaw take a wrestler off the line for a moment (side-steps and throws); all 0 otherwise
-    you.group.position.set(x - gy - you.out + you.fwd, 0, you.dz);
-    opp.group.position.set(x + go + opp.out - opp.fwd, 0, opp.dz);
+    you.group.position.set(x - gy - apart - you.out + you.fwd, 0, you.dz);
+    opp.group.position.set(x + go + apart + opp.out - opp.fwd, 0, opp.dz);
     you.group.rotation.y = you.yaw;
     opp.group.rotation.y = Math.PI + opp.yaw;
     if (shuffle > 0.01) {                              // the side-step tell: stepping side to side, glancing away
@@ -774,9 +816,57 @@ SUMO.world = (function () {
     });
   }
 
+  /* The ritual before a bout (M2 clips trial): both wrestlers stand back from their lines, turned to the crowd,
+     and stomp (shiko), then turn and walk in. The stomp is a filmed move (models/clips.json "Stomp", made by
+     Assets/tools/mocap.py + retarget.py); without the clip or the real models there is no ritual. Resolves when
+     they are on their lines. skipRitual() (any switch press, see input.js) ends the stomping where it is and
+     brings them in quickly. */
+  const RITUAL_BACK = 0.75, RITUAL_LAG = 0.3, RITUAL_WALK = 1200, RITUAL_SKIP_WALK = 450;
+  let rite = null;                 // { skip, tw } while a ritual runs
+  function skipRitual() {
+    if (!rite || rite.skip) return false;
+    rite.skip = true;
+    if (rite.tw) rite.tw.t = rite.tw.ms;             // the tween under way ends on the next frame
+    return true;
+  }
+  function ritual() {
+    const clip = ok && you.real && opp.real && CLIPS && CLIPS.Stomp;
+    if (!clip || mode !== 'ring') return Promise.resolve();
+    const dur = (clip.frames - 1) / clip.fps;
+    const stand = function (k) {                      // k: 1 = back and turned to the crowd, 0 = on the line
+      apart = RITUAL_BACK * k;
+      you.yaw = -Math.PI / 2 * k;
+      opp.yaw = Math.PI / 2 * k;
+      place();
+    };
+    const my = rite = { skip: false, tw: null };
+    const step = function (ms, fn) { const p = tween(ms, fn); my.tw = tweens[tweens.length - 1] || null; return p; };
+    lockWant = 0;
+    you.playClip('Stomp'); opp.playClip('Stomp');
+    you.clipSeek = opp.clipSeek = 0;
+    stand(1);
+    return step((dur + RITUAL_LAG) * 1000, function (k) {
+      if (my.skip) return;                            // skipped: leave the pose where it was, they ease out of it
+      const t = k * (dur + RITUAL_LAG);
+      you.clipSeek = Math.min(dur, t);
+      opp.clipSeek = Math.max(0, t - RITUAL_LAG);     // the opponent a beat behind, so they are not one machine
+      place();
+    }).then(function () {
+      const walk = CLIPS.Walk_Loop && !my.skip ? 'Walk_Loop' : null;
+      [you, opp].forEach(function (w) { w.stopClip(); if (walk) w.playClip(walk, true); });
+      return step(my.skip ? RITUAL_SKIP_WALK : RITUAL_WALK, function (k) { stand(1 - ease(k)); });
+    }).then(function () {
+      you.stopClip(); opp.stopClip();
+      stand(0);
+      if (rite === my) rite = null;
+    });
+  }
+
   // `pos`: the ring position to stand at (a resumed bout); 0 by default.
   function reset(oppId, pos) {
     sepNow = 0;
+    apart = 0;
+    rite = null;
     orbit = 0;
     shuffle = shuffleWant = 0;
     mode = 'ring';
@@ -995,5 +1085,5 @@ SUMO.world = (function () {
     requestAnimationFrame(frame);
   }
 
-  return { init, reset, showTell, setBalance, playExchange, training, trainObject, trainShow, isOn: function () { return ok; } };
+  return { init, reset, ritual, skipRitual, ritualOn: function () { return !!rite; }, showTell, setBalance, playExchange, training, trainObject, trainShow, isOn: function () { return ok; } };
 })();

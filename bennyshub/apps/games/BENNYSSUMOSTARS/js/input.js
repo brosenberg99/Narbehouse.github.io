@@ -11,6 +11,7 @@
    THE POWER METER (Power: Timed Press only) is the one mechanic. While it sweeps there is no scan list:
    the first press of EITHER switch stops it, on the press itself. The release of that press is swallowed,
    however late it comes, so a slow release never steps or chooses anything afterwards.
+   THE RITUAL before a bout (the stomping) is skipped the same way: either switch, on the press, release swallowed.
 
    The shared scan manager filters switch bounce and too-quick repeats before any of this sees a key.
    When it swallows a press it sends narbe-input-cancelled, and every half-held state here is cleared.
@@ -163,6 +164,11 @@ SUMO.input = (function () {
     if (SUMO.game.meterRunning()) {                 // the mechanic: any switch, on the press
       swallowUp[keyName(code)] = true;
       SUMO.game.meterPress();
+      return;
+    }
+    if (SUMO.game.ritualRunning()) {                // the stomping before a bout: any switch skips it, on the press
+      swallowUp[keyName(code)] = true;
+      SUMO.game.skipRitual();
       return;
     }
     if (isEnter(code)) {
