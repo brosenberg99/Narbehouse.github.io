@@ -4,11 +4,13 @@
    Every game has the same shape, so one frame on the page (intro card, rounds, result card, payout) runs them all:
      game.name, game.blurb, game.intro  what the cards say
      game.create({ seed, hint })     -> state         hint: name a good answer (Opponents: Gentle)
-     game.view(s)                    -> { round, rounds, prompt, status, choices: [{ id, label, sub, good }] }
+     game.view(s)                    -> { round, rounds, prompt, status, choices: [{ id, label, sub, good }], rim? }
+                                        rim: a Chanko bowl under way; the page runs its marker and calls game.bite
      game.meter(s, choiceId)         -> true if Power: Timed Press adds the meter after this pick
      game.choose(s, choiceId, power) -> { line, done, show }     power: 1.0 for Automatic, 0.7 .. 1.3 from the meter
      game.result(s)                  -> { score, best, money, boost, line }
-   A game never has a deadline and never more than MAX_CHOICES picks. `show` tells the 3D world what to animate.
+   A game never has a deadline. Smash It is a CHOICE game (the meter only with Power: Timed Press); Chanko Feast's
+   bowl is a MECHANIC for everyone, at the gentle speeds above. `show` tells the 3D world what to animate.
    Money and boost are what a tournament day pays; Free Play shows the result and pays nothing. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./rng.js'));
@@ -20,66 +22,122 @@
   const BOOST_MAX = 0.15;
   const clampBoost = function (b) { return Math.round(Math.max(0, Math.min(BOOST_MAX, b)) * 100) / 100; };
 
-  // ---- Chanko Feast: push your luck ------------------------------------------------------------------------------
-  /* The first bowl is eaten for you. After each bowl: One More Bowl, or Stop Here. Each bowl past the third may
-     bring the hiccups, and the chance grows; the risk is always said in words, so stopping is a real decision.
-     Hiccups end the feast and keep half the bowls. Eight bowls is a full table and ends it. */
-  const RISK = [0, 0, 0, 0, 0.15, 0.28, 0.42, 0.58, 0.75];          // chance of hiccups on eating bowl n
-  const RISK_WORD = function (p) { return p <= 0 ? 'none' : p < 0.2 ? 'small' : p < 0.4 ? 'some' : p < 0.6 ? 'big' : 'very big'; };
-  const FULL_WORD = ['', 'Still hungry', 'Still hungry', 'Getting full', 'Getting full', 'Very full', 'Very full', 'Stuffed', 'Full to the top'];
-  const BOWLS = 8, PER_BOWL = 5, BOOST_PER_BOWL = 0.02;
+  // ---- Chanko Feast: the bowl -------------------------------------------------------------------------------
+  /* A round bowl with sweet spots on its rim, and a marker that circles the rim at a steady speed and never stops.
+     Press when the marker is on a sweet spot to eat it. Eat every spot to clear the bowl; the next bowl has one more
+     spot (1 to 5). A press on bare rim, or on a spot already eaten, is a miss and ends the feast, keeping everything
+     eaten. No deadline: the marker just keeps circling. The one training game that is timed for everyone (Bryan,
+     2026-12-03); its lap follows Meter Speed, Very Slow is 6 s, and the spots are wide.
+
+     Between bowls, a CHOICE: Next Bowl (or Pause, on the page). While a bowl is under way the page runs the marker
+     (stage 'eat') and calls bite(s, angle) on a press; angles are degrees clockwise from the top of the bowl, where
+     the marker starts. */
+  const BOWLS = 5;
+  const SPOT = 36;                 // a sweet spot's width on the rim, in degrees (0.6 s at Very Slow)
+  const GRACE = 4;                 // a press this far past a spot's drawn edge still counts
+  const GAP = 60;                  // the least distance between two spots' centres
+  const CLEAR = 40;                // no spot within this of the top, so a bowl never starts on one
+  const PER_SPOT = 2, PER_BOWL = 3, BOOST_PER_SPOT = 0.01;
+  const LAP = { verySlow: 6000, slow: 4000, normal: 2500 };   // ms per lap, by Meter Speed
+  const spotWord = function (n) { return n === 1 ? 'one sweet spot' : n + ' sweet spots'; };
   const bowlWord = function (n) { return n === 1 ? 'one bowl' : n + ' bowls'; };
 
+  // n spot centres, GAP apart or more, all at least CLEAR from the top. The spare arc is shared out at random.
+  function spotsFor(holder, n) {
+    const span = 360 - 2 * CLEAR, spare = span - (n - 1) * GAP;
+    const cuts = [];
+    for (let i = 0; i < n; i++) cuts.push(rng.roll(holder) * spare);
+    cuts.sort(function (a, b) { return a - b; });
+    return cuts.map(function (c, i) { return Math.round(CLEAR + c + i * GAP); });
+  }
+  const dist = function (a, b) { const d = Math.abs(((a - b) % 360 + 360) % 360); return Math.min(d, 360 - d); };
+
   const chanko = {
-    id: 'chanko', name: 'Chanko Feast', sumo: 'chanko nabe', blurb: 'Push your luck with the stew.',
-    intro: 'Eat the wrestlers’ stew to grow strong. After each bowl, choose One More Bowl or Stop Here. ' +
-      'Too many bowls can give you the hiccups, and then you keep only half. No timer.',
+    id: 'chanko', name: 'Chanko Feast', sumo: 'chanko nabe', blurb: 'Eat the sweet spots round the bowl.',
+    intro: 'A marker goes round the rim of the bowl. Press when it is on a sweet spot to eat it. ' +
+      'Eat them all to finish the bowl; each bowl has one more. A press off the spots ends the feast, ' +
+      'and you keep what you ate. No timer: the marker just keeps going round.',
     create: function (o) {
-      return { game: 'chanko', seed: ((o && o.seed) == null ? rng.fresh() : o.seed) | 0, bowls: 1, hiccups: false, stopped: false, picks: 0 };
+      const holder = { seed: ((o && o.seed) == null ? rng.fresh() : o.seed) | 0 };
+      const spots = spotsFor(holder, 1);
+      return { game: 'chanko', seed: holder.seed, bowl: 1, stage: 'eat', spots, eaten: spots.map(function () { return false; }),
+        ate: 0, cleared: 0, missed: false, picks: 0 };
     },
     view: function (s) {
-      const next = s.bowls + 1 < RISK.length ? RISK[s.bowls + 1] : 1;
+      if (s.stage === 'next') {
+        return {
+          round: s.bowl, rounds: BOWLS,
+          prompt: 'Bowl ' + s.bowl + ' finished! The next bowl has ' + spotWord(s.bowl + 1) + '.',
+          status: 'Bowl ' + s.bowl + ' of ' + BOWLS + ' · Eaten ' + s.ate,
+          choices: [{ id: 'next', label: 'Next Bowl', sub: spotWord(s.bowl + 1), say: 'Next bowl. ' + spotWord(s.bowl + 1) + '.' }],
+        };
+      }
+      const left = s.eaten.filter(function (e) { return !e; }).length;
       return {
-        round: s.bowls, rounds: BOWLS,
-        prompt: (s.bowls === 1 ? 'Your first bowl. Delicious! ' : bowlWord(s.bowls).replace(/^./, function (c) { return c.toUpperCase(); }) + ' eaten. ') +
-          FULL_WORD[s.bowls] + '. One more?',
-        status: 'Bowls: ' + s.bowls + ' · ' + FULL_WORD[s.bowls],
-        choices: [
-          { id: 'more', label: 'One More Bowl', sub: 'Hiccup risk: ' + RISK_WORD(next), say: 'One more bowl. Hiccup risk ' + RISK_WORD(next) + '.' },
-          { id: 'stop', label: 'Stop Here', sub: 'Keep ' + bowlWord(s.bowls), say: 'Stop here and keep ' + bowlWord(s.bowls) + '.' },
-        ],
+        round: s.bowl, rounds: BOWLS,
+        prompt: left === s.spots.length
+          ? 'Bowl ' + s.bowl + ': ' + spotWord(left) + '. Press when the marker is on ' + (left === 1 ? 'it.' : 'one.')
+          : left + ' left.',
+        status: 'Bowl ' + s.bowl + ' of ' + BOWLS + ' · Eaten ' + s.ate,
+        choices: [],
+        rim: { spots: s.spots.slice(), eaten: s.eaten.slice(), size: SPOT },
       };
     },
     meter: function () { return false; },
+    // Next Bowl, between bowls.
     choose: function (s, id) {
-      if (done(s)) return null;
+      if (done(s) || s.stage !== 'next' || id !== 'next') return null;
       s.picks += 1;
-      if (id === 'stop') {
-        s.stopped = true;
-        return { line: 'You stop at ' + bowlWord(s.bowls) + '. Well judged!', done: true, show: { kind: 'stop', bowls: s.bowls } };
-      }
-      s.bowls += 1;
+      s.bowl += 1;
       const holder = { seed: s.seed };
-      const hic = rng.roll(holder) < RISK[s.bowls];
+      s.spots = spotsFor(holder, s.bowl);
       s.seed = holder.seed;
-      if (hic) {
-        s.hiccups = true;
-        return { line: 'Hic! Hic! The hiccups! You keep half: ' + bowlWord(kept(s)) + '.', done: true, show: { kind: 'hiccups', bowls: s.bowls } };
+      s.eaten = s.spots.map(function () { return false; });
+      s.stage = 'eat';
+      return { line: 'Bowl ' + s.bowl + '. ' + spotWord(s.bowl) + '.', done: false, show: { kind: 'serve', bowl: s.bowl } };
+    },
+    // A press with the marker at `angle`. hit: the spot eaten (index), or -1 for a miss.
+    bite: function (s, angle) {
+      if (done(s) || s.stage !== 'eat') return null;
+      const at = chanko.under(s, angle);
+      if (at < 0) {
+        s.missed = true;
+        return { hit: -1, line: 'Missed! The feast is over.' + (s.ate ? ' You keep everything you ate.' : ''),
+          done: true, cleared: false, show: { kind: 'miss', bowls: s.cleared } };
       }
-      if (s.bowls >= BOWLS) return { line: 'Bowl ' + s.bowls + '. The whole table! What an appetite!', done: true, show: { kind: 'eat', bowls: s.bowls } };
-      return { line: 'Bowl ' + s.bowls + '. Yum!', done: false, show: { kind: 'eat', bowls: s.bowls } };
+      s.eaten[at] = true;
+      s.ate += 1;
+      if (s.eaten.every(Boolean)) {
+        s.cleared += 1;
+        if (s.bowl >= BOWLS) {
+          return { hit: at, line: 'All ' + BOWLS + ' bowls! What an appetite!', done: true, cleared: true, show: { kind: 'eat', bowls: s.cleared } };
+        }
+        s.stage = 'next';
+        return { hit: at, line: 'Bowl ' + s.bowl + ' finished. Yum!', done: false, cleared: true, show: { kind: 'eat', bowls: s.cleared } };
+      }
+      return { hit: at, line: 'Yum!', done: false, cleared: false, show: null };
     },
     result: function (s) {
-      const n = kept(s);
       return {
-        score: n, best: BOWLS, money: n * PER_BOWL, boost: clampBoost(n * BOOST_PER_BOWL),
-        line: (s.hiccups ? 'Hiccups, but ' : '') + bowlWord(n) + ' counted.',
+        score: s.ate, best: BOWLS * (BOWLS + 1) / 2,
+        money: s.ate * PER_SPOT + s.cleared * PER_BOWL, boost: clampBoost(s.ate * BOOST_PER_SPOT),
+        line: bowlWord(s.cleared).replace(/^./, function (c) { return c.toUpperCase(); }) + ' finished, ' + s.ate + ' sweet ' + (s.ate === 1 ? 'spot' : 'spots') + ' eaten.',
       };
     },
+    // The uneaten spot under the marker at `angle` (its index), or -1: the page lights it up as the marker passes.
+    under: function (s, angle) {
+      if (s.stage !== 'eat') return -1;
+      let at = -1;
+      s.spots.forEach(function (c, i) { if (!s.eaten[i] && dist(angle, c) <= SPOT / 2 + GRACE) at = i; });
+      return at;
+    },
+    fits: function (s) { return !!s && Array.isArray(s.spots) && Array.isArray(s.eaten); },
+    // Milliseconds for one lap of the marker, and where it is after `ms`.
+    lap: function (speed) { return LAP[speed] || LAP.verySlow; },
+    angle: function (ms, speed) { return ((ms / (LAP[speed] || LAP.verySlow)) * 360) % 360; },
   };
-  function kept(s) { return s.hiccups ? Math.floor(s.bowls / 2) : s.bowls; }
   function done(s) {
-    if (s.game === 'chanko') return s.stopped || s.hiccups || s.bowls >= BOWLS;
+    if (s.game === 'chanko') return s.missed || (s.cleared >= BOWLS);
     return s.round >= s.objects.length;
   }
 
@@ -162,5 +220,6 @@
 
   const GAMES = { chanko, smash };
 
-  return { GAMES, MAX_CHOICES, BOOST_MAX, STRIKES, OBJECTS, RISK, done, byId: function (id) { return GAMES[id] || null; } };
+  const CHANKO = { BOWLS, SPOT, GRACE, GAP, CLEAR, PER_SPOT, PER_BOWL, BOOST_PER_SPOT, LAP };
+  return { GAMES, MAX_CHOICES, BOOST_MAX, STRIKES, OBJECTS, CHANKO, done, byId: function (id) { return GAMES[id] || null; } };
 });

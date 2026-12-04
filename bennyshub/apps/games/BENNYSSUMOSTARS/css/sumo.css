@@ -100,6 +100,24 @@ body { font-family: 'Baloo 2', 'Segoe UI', system-ui, sans-serif; color: #fff; }
 .train-top { align-self: center; background: rgba(20, 14, 34, .85); border: 3px solid #fff; border-radius: 16px;
   padding: 6px 22px; font-size: clamp(18px, 2.8vmin, 28px); font-weight: 800; text-align: center; }
 .train-top:empty { visibility: hidden; }
+.sumo-hud[data-act="match"] .train-bowl { display: none; }
+
+/* Chanko Feast's bowl, top centre. Spots are wide striped bands with white edges; the one under the marker swells,
+   so the timing never depends on colour alone. */
+.train-bowl { align-self: center; margin-top: 10px; width: min(44vmin, 420px); aspect-ratio: 1; padding: 0;
+  background: rgba(20, 14, 34, .85); border: 4px solid #fff; border-radius: 50%; cursor: pointer; }
+.train-bowl svg { display: block; width: 100%; height: 100%; }
+.bowl-spot .spot-edge { fill: none; stroke: #fff; stroke-width: 26; stroke-linecap: round; }
+.bowl-spot .spot-band { fill: none; stroke: url(#spot-stripes); stroke-width: 18; stroke-linecap: round; }
+.bowl-spot.under .spot-edge { stroke: #ffd54f; stroke-width: 34; }
+.bowl-spot.under .spot-band { stroke-width: 24; }
+.bowl-spot.eaten .spot-edge { stroke: #14101f; stroke-width: 6; stroke-dasharray: 5 5; }
+.bowl-spot.eaten .spot-band { stroke: none; }
+.bowl-hand { stroke: #14101f; stroke-width: 7; stroke-linecap: round; }
+.bowl-ball { fill: #fff; stroke: #14101f; stroke-width: 5; }
+.train-bowl.on-spot .bowl-ball { fill: #ffd54f; }
+.train-bowl.missed .bowl-ball { fill: #e53935; }
+.train-bowl.missed { border-color: #e53935; }
 
 /* The scanner's Parked badge sits here, outside the choices. */
 .sumo-status { position: absolute; right: 14px; bottom: 10px; z-index: 5; pointer-events: none; }

@@ -7,11 +7,12 @@
      friendly   Free Play's Friendly Match: the player cannot lose
 
    Match phases:    intro -> choose -> (meter) -> resolve -> choose ... -> over
-   Training phases: tchoose -> (meter) -> tresolve -> tchoose ... -> tover
-   paused sits over choose, tchoose or meter.
+   Training phases: tchoose -> (meter) -> tresolve -> tchoose ... -> tover, or rim (Chanko Feast's bowl)
+   paused sits over choose, tchoose, meter or rim.
      choose, tchoose  CHOICES: nothing moves and nothing times out until the player picks.
-     meter            the one MECHANIC (Power: Timed Press only): the marker keeps sweeping until a switch is
-                      pressed. Frozen on Pause, in Settings and whenever the window is not active. */
+     meter            a MECHANIC (Power: Timed Press only): the marker keeps sweeping until a switch is pressed.
+     rim              a MECHANIC for everyone: the marker circles the bowl; each press is a bite.
+                      Both are frozen on Pause, in Settings and whenever the window is not active. */
 window.SUMO = window.SUMO || {};
 
 SUMO.game = (function () {
@@ -27,6 +28,7 @@ SUMO.game = (function () {
   let tg = null, ts = null;      // the training game and its state
   let shownObject = null;        // the Smash It object standing in the ring (round:id)
   let meterDone = null, clock = null, pausedFrom = null, away = false;
+  let rimReady = 0;              // when the bowl's marker starts moving (presses before then do nothing)
   let lastFrame = 0;
   let pace = 1;                  // tests set this to 0 to skip the pauses that are only for reading
 
@@ -161,6 +163,7 @@ SUMO.game = (function () {
 
   // Either switch, a click or a tap. The press counts from the moment it lands.
   function meterPress() {
+    if (phase === 'rim') { rimPress(); return; }
     if (phase !== 'meter' || away) return;
     const my = token;
     const at = SUMO.meter.position(clock.elapsed, SUMO.settings.get('meterSpeed'));
@@ -190,9 +193,11 @@ SUMO.game = (function () {
     activity = null;
     phase = 'tintro';
     shownObject = null;
+    if (saved && tg.fits && !tg.fits(saved)) saved = null;     // a save from an older version of this game
     ts = saved || tg.create({ seed: SUMO.rng.fresh(), hint: SUMO.settings.get('opponents') === 'gentle' });
     if (mode === 'tour') { C.live(W(), { kind: 'train', game: id, state: ts }); SUMO.save.write(); }
     SUMO.world.training(id, ts);
+    SUMO.ui.train.bowl(null);
     if (quick) { trainBegin(); return; }
     SUMO.ui.show('trainIntro', { title: tg.name, body: tg.intro, say: tg.name + '. ' + tg.intro });
   }
@@ -206,6 +211,8 @@ SUMO.game = (function () {
   // One round: the prompt, and the choices on the blank. view() is pure, so this also re-shows a round after Pause.
   function trainRound() {
     const v = tg.view(ts);
+    if (v.rim) { rimStart(v); return; }
+    SUMO.ui.train.bowl(null);
     phase = 'tchoose';
     if (v.object && shownObject !== ts.round + ':' + v.object) {
       SUMO.world.trainObject(v.object);
@@ -241,9 +248,72 @@ SUMO.game = (function () {
     });
   }
 
+  // ---- Chanko Feast's bowl (the rim mechanic) ---------------------------------------------------------
+
+  // A bowl under way: the marker starts at the top once the prompt has been said, and circles until a press.
+  function rimStart(v) {
+    const my = token;
+    phase = 'rim';
+    clock = SUMO.meter.clock();
+    rimReady = Infinity;
+    SUMO.ui.train.choices(null);
+    SUMO.ui.train.bowl(v.rim);
+    SUMO.ui.train.bowlMark(0, -1);
+    SUMO.ui.train.status(tg.name + ' · ' + v.status);
+    SUMO.ui.match.caption(v.prompt);
+    SUMO.input.refresh(true);
+    SUMO.voice.speak(v.prompt);
+    delay(900).then(function () {
+      if (my !== token || phase !== 'rim') return;
+      rimReady = performance.now();
+      runRim();
+    });
+  }
+
+  function rimAngle() { return tg.angle(clock.elapsed, SUMO.settings.get('meterSpeed')); }
+
+  function runRim() {
+    const my = token;
+    lastFrame = performance.now();
+    const tick = function (now) {
+      if (my !== token || phase !== 'rim') return;
+      clock.frozen = away;
+      SUMO.meter.tick(clock, Math.min(100, now - lastFrame));
+      lastFrame = now;
+      const a = rimAngle();
+      SUMO.ui.train.bowlMark(a, tg.under(ts, a));
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  // Either switch, a click or a tap on the bowl: a bite where the marker is now.
+  function rimPress() {
+    if (phase !== 'rim' || away || performance.now() < rimReady) return;
+    const a = rimAngle();
+    const res = tg.bite(ts, a);
+    if (!res) return;
+    if (mode === 'tour' && !res.done) SUMO.save.write();      // the saved training state is `ts` itself
+    SUMO.ui.train.bowlBite(res.hit, a);
+    if (res.hit >= 0 && !res.cleared && !res.done) {         // eaten; the marker keeps going round
+      SUMO.sound.good();
+      SUMO.ui.match.caption(res.line + ' ' + tg.view(ts).prompt);
+      return;
+    }
+    const my = token;
+    phase = 'tresolve';
+    if (res.hit >= 0) SUMO.sound.good(); else SUMO.sound.lose();
+    SUMO.ui.match.caption(res.line);
+    Promise.all([SUMO.world.trainShow(res.show), SUMO.voice.say(res.line, 8000), delay(1200)]).then(function () {
+      if (my !== token) return;
+      if (res.done) trainFinish(); else trainRound();
+    });
+  }
+
   function trainFinish() {
     phase = 'tover';
     activity = null;
+    SUMO.ui.train.bowl(null);
     const r = tg.result(ts);
     SUMO.sound.win();
     let body;
@@ -308,7 +378,7 @@ SUMO.game = (function () {
   // ---- pause and leaving --------------------------------------------------------------------------
 
   function pause() {
-    if (phase !== 'choose' && phase !== 'meter' && phase !== 'tchoose') return;
+    if (phase !== 'choose' && phase !== 'meter' && phase !== 'tchoose' && phase !== 'rim') return;
     pausedFrom = phase;
     phase = 'paused';
     SUMO.ui.show('pause');
@@ -324,8 +394,9 @@ SUMO.game = (function () {
       return;
     }
     // Back to the same exchange or round: both are re-shown as they were, and the scan opens on the blank.
+    // A bowl comes back with what was eaten, the marker starting again from the top.
     SUMO.ui.show(screen, { say: '' });
-    if (pausedFrom === 'tchoose') trainRound(); else exchange();
+    if (pausedFrom === 'tchoose' || pausedFrom === 'rim') trainRound(); else exchange();
   }
 
   // Free Play only. A tournament has no Restart, as in the Hub's football and baseball seasons: what happens counts,
@@ -372,7 +443,7 @@ SUMO.game = (function () {
     // a match or a training game is under way (Pause and Settings sit over it)
     inBout: function () { return activity === 'match' && !!s && phase !== 'over'; },
     inPlay: function () { return activity !== null; },
-    meterRunning: function () { return phase === 'meter'; },
+    meterRunning: function () { return phase === 'meter' || phase === 'rim'; },
     phase: function () { return phase; },
     state: function () { return s; },
     trainState: function () { return ts; },

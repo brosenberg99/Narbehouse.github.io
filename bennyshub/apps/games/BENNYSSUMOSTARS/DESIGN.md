@@ -78,7 +78,7 @@ What a winning move does:
 | Setting | Values | What changes |
 | --- | --- | --- |
 | **Power** | Automatic (default) / Timed Press | Timed Press adds a power meter after each pick |
-| **Meter Speed** | Very Slow (default) / Slow / Normal | 6 / 4 / 2.5 seconds per pass |
+| **Meter Speed** | Very Slow (default) / Slow / Normal | 6 / 4 / 2.5 seconds per pass; also one lap of the Chanko Feast bowl, so it is always on |
 | **Opponents** | Gentle (default) / Even / Tough | See below |
 
 All three sit in the game-options part of Settings, reachable from the main menu and from Pause.
@@ -145,15 +145,46 @@ tuned after people have played M1.
 Each has a no-deadline form, which is the default. Where a meter makes sense, Power: Timed Press
 adds it. Each pays money and gives a small boost for that day's match.
 
+**The one exception is Chanko Feast** (Bryan, 2026-12-03): its bowl is a gentle timing game for everyone, with
+Power: Automatic too. Nothing is ever lost on a miss, there is no deadline (the marker just keeps circling), the
+spots are wide, and the speed follows Meter Speed (Very Slow by default).
+
 | Game | No-deadline form | With Power: Timed Press |
 | --- | --- | --- |
-| Chanko Feast | Push your luck: after each bowl, One More or Stop. Too many gives the hiccups | the same |
+| Chanko Feast | Timed for everyone: press when the marker circling the bowl's rim is on a sweet spot. One more spot each bowl; a miss ends the feast | the same |
 | Big Lift | Pick effort: Steady, Strong, Everything. More effort, more risk of a slip | stop the power meter |
 | Salt Toss | Pick a target from a short list | the aim sweeps by itself; one press throws |
 | Stomp Along | Copy the pattern (Left, Right, Clap), untimed | the same |
 | Smash It | Pick the strike that suits the object (Chop, Palm, Headbutt) | then stop the power meter |
 
 All five share one frame: intro card, rounds, result card, payout.
+
+### Chanko Feast: the bowl
+
+Bryan's design, 2026-12-03. A round soup bowl sits top-centre on screen with sweet spots on its rim. A marker (a ball
+on the rim, with a spoon-handle line from the middle) circles the rim at a steady speed and never stops.
+
+- **A bite:** either switch, a click, or a tap on the bowl, counted on the press (the release is swallowed, as with
+  the power meter). On an uneaten sweet spot it eats it (the spot turns to a thin dashed line). On bare rim, or on a
+  spot already eaten, it is a miss and the feast ends. Everything eaten is kept.
+- **Bowls:** bowl n has n spots, 1 to 5, so at most 15 bites. Same speed and spot size every bowl (Bryan: only one
+  more spot). Spots are 36 degrees wide (plus 4 degrees of grace each side), at least 60 degrees apart centre to
+  centre, and never within 40 degrees of the top, where the marker starts.
+- **Speed:** one lap is 6 / 4 / 2.5 s by Meter Speed (Very Slow default). At Very Slow a spot is under the marker for
+  over half a second, with at least a calm second between neighbouring spots. The marker waits at the top while the
+  prompt is said, then starts.
+- **Seeing "now":** the spot under the marker swells and gets a yellow edge, and the ball turns yellow. Spots are
+  striped bands with white edges, so nothing depends on colour alone.
+- **Between bowls, a CHOICE:** Next Bowl, then Pause, opening on the blank. That is the rest, and the place for Pause
+  and I Need Help. While the marker circles there is nothing to scan (one press is a bite); Escape still pauses
+  for a helper, and the marker freezes whenever the window is not active.
+- **Pay:** 2 coins a spot plus 3 a finished bowl (all 5 bowls: 45 coins); boost 1% a spot (15 spots: 15%).
+- **Saved as it goes** in a tournament: leaving mid-bowl comes back to the same bowl with the same spots eaten, the
+  marker starting again from the top. A save from the old version starts a fresh feast.
+- **3D:** finished bowls stack on the table beside the pot; a miss is a startled wobble.
+- **Size (Bryan, after playing it):** the bowl is up to 420 px across (44% of the window's short side), and the camera
+  tilts up 1.3 m for this game only, so the wrestler and table sit between the bowl and the caption (checked at
+  1280x800 and 1920x1080).
 
 ## Tournament and money (M3, M4)
 
@@ -540,12 +571,11 @@ and bowls. Free Play keeps Restart Match and Restart Training.
 The mini-game frame: every game is a rule module with one shape (`js/core/training.js`) and the page runs them all
 the same way (`game.js` training section): intro card, rounds, result card, payout. Each round is a CHOICE (opens on
 the blank, no deadline, Pause is the last stop); Power: Timed Press adds the shared meter after a pick where the game
-asks for it. Big Lift, Salt Toss and Stomp Along (M4) only need a rule module and their props.
+asks for it. A round whose view has a `rim` is Chanko Feast's bowl instead (below). Big Lift, Salt Toss and Stomp
+Along (M4) only need a rule module and their props.
 
-- **Chanko Feast**: the first bowl is free; then One More Bowl or Stop Here, at most 7 picks. Bowls 2 and 3 are safe;
-  from bowl 4 each may bring the hiccups (15%, 28%, 42%, 58%, 75%), which ends the feast and keeps half the bowls.
-  The risk is always said in words on the button ("Hiccup risk: some"). Stopping at 4 or 5 pays best on average,
-  so it is a real push-your-luck choice. No meter (as decided).
+- **Chanko Feast** (redone 2026-12-03 to Bryan's design; the first version, push-your-luck One More Bowl / Stop Here
+  with hiccups, was not engaging): see "Chanko Feast: the bowl" below.
 - **Smash It**: three objects, one for each strike, shuffled. The rule is one word in each name: Chop thin things,
   Palm heavy things, Headbutt paper things. Right strike: 10 points (Timed Press: 7 to 13, and it breaks harder);
   wrong strike: it wobbles, 3 points. Opponents: Gentle names the good strike, as in a match.
@@ -554,7 +584,7 @@ asks for it. Big Lift, Salt Toss and Stomp Along (M4) only need a rule module an
   reuse the match poses (Chop = throw, Palm = push, Headbutt = lunge) until M5 animation. Flat objects are turned
   toward the camera so they read from ring-side.
 
-Checked 2026-12-03: rule tests (40); `tests/dom-smoke.cjs` now also plays a whole tournament by two switches (Pick
+Checked 2026-12-03: rule tests (42); `tests/dom-smoke.cjs` now also plays a whole tournament by two switches (Pick
 Another, Skip Training, Pause inside a training round with no Restart, leaving mid-bout and reloading the page,
 promotion) and a Free Play Smash It by one switch with
 Timed Press; Chrome through Playwright at 1280x800 and 760x540 with the real models. Not checked: real switches,

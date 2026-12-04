@@ -208,16 +208,18 @@ async function twoSwitches() {
   await t.enter();
   assert.equal(S.ui.current(), 'settings');
   assert.equal(t.id(), null);
-  assert.ok(q('[data-id="set:meter"]').disabled, 'Meter Speed is shown but off while Power is Automatic');
-  const order = ['set:tts', 'set:voice', 'set:power', 'set:opp', 'set:auto', 'set:speed', 'set:sound', 'set:reset', 'set:back'];
-  for (const id of order) { await t.space(); assert.equal(t.id(), id, 'settings order, skipping the disabled row'); }
+  assert.ok(!q('[data-id="set:meter"]').disabled, 'Meter Speed stays on with Power: Automatic (the Chanko bowl uses it)');
+  assert.match(q('[data-id="set:meter"]').textContent, /Chanko bowl/);
+  const order = ['set:tts', 'set:voice', 'set:power', 'set:meter', 'set:opp', 'set:auto', 'set:speed', 'set:sound', 'set:reset', 'set:back'];
+  for (const id of order) { await t.space(); assert.equal(t.id(), id, 'settings order'); }
   await t.to('set:power');
   await t.enter();
   assert.equal(t.id(), 'set:power', 'the highlight stays on the row that changed');
   assert.match(t.focusText(), /Timed Press/);
   assert.ok(!q('[data-id="set:meter"]').disabled);
   await t.space();
-  assert.equal(t.id(), 'set:meter', 'Meter Speed joins the scan once it applies');
+  assert.equal(t.id(), 'set:meter', 'Meter Speed follows Power');
+  assert.match(t.focusText(), /power meter and the Chanko bowl/);
   await t.enter();
   assert.match(t.focusText(), /Meter Speed: Slow/);
   await t.to('set:power');
@@ -393,8 +395,32 @@ async function tournament() {
     await t.to('tintro:start'); await t.enter();
     let paused = false;
     for (;;) {
-      await t.until(() => ['tchoose', 'tover'].includes(S.game.phase()), 'the next training round', 15000);
+      await t.until(() => ['tchoose', 'rim', 'tover'].includes(S.game.phase()), 'the next training round', 15000);
       if (S.game.phase() === 'tover') break;
+      if (S.game.phase() === 'rim') {                        // Chanko Feast's bowl: bite on the spots
+        const ts = S.game.trainState();
+        assert.ok(!q('.train-bowl').hidden, 'the bowl is shown');
+        assert.equal(S.ui.scannables().length, 0, 'nothing to scan while the marker circles');
+        const ate = ts.ate;
+        if (ts.bowl >= 2) {                                  // bowl 2: one bite, then a miss ends the feast
+          if (ate === 1) {
+            await t.until(() => q('.train-bowl.on-spot'), 'the marker to reach a sweet spot', 15000);
+            await t.space();
+            assert.equal(S.game.trainState().ate, 2, 'a bite on a sweet spot eats it');
+          }
+          await t.until(() => S.game.phase() === 'rim' && !q('.train-bowl.on-spot') && S.game.trainState().ate === 2 &&
+            q('.bowl-ball').getAttribute('cy') !== '22.00', 'the marker to be on bare rim', 15000);
+          await t.space();
+          assert.ok(S.game.trainState().missed, 'a bite on bare rim ends the feast');
+          trainedPicks += 1;
+          continue;
+        }
+        await t.until(() => q('.train-bowl.on-spot'), 'the marker to reach a sweet spot', 15000);
+        await t.space();
+        assert.equal(S.game.trainState().ate, ate + 1, 'a bite on a sweet spot eats it');
+        trainedPicks += 1;
+        continue;
+      }
       assert.equal(t.id(), null, 'every training round opens on the blank');
       const ids = S.ui.scannables().map(i => i.id);
       assert.equal(ids[ids.length - 1], 'train:pause', 'Pause is the last stop');
@@ -406,11 +432,11 @@ async function tournament() {
         assert.equal(S.ui.current(), 'pause');
         assert.equal(q('[data-id="pause:restart"]'), null, 'no Restart in a tournament');
         await t.to('pause:continue'); await t.enter();
-        assert.equal(S.game.phase(), 'tchoose');
+        assert.equal(S.game.phase(), 'tchoose');                // (Chanko: the Next Bowl choice)
         assert.equal(q('.hud-caption').textContent, before, 'the same round is waiting');
       }
       let want;
-      if (S.game.trainGame().id === 'chanko') want = S.game.trainState().bowls >= 3 ? 'train:stop' : 'train:more';
+      if (S.game.trainGame().id === 'chanko') want = 'train:next';
       else want = 'train:' + q('.train-choices .hinted').dataset.choice;
       await t.to(want); await t.enter();
       trainedPicks += 1;

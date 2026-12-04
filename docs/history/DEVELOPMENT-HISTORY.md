@@ -5453,3 +5453,31 @@ Scope: Bryan's play test: the side-step tell looked like a turn back with nobody
 - `js/world.js`: the side-step tell is a foot-to-foot shuffle in the clinch, glancing aside; the sidestep pose plays only after a landed dodge.
 - `index.html`: world.js version string. `DESIGN.md`: "The side-step tell".
 Verification: in Chrome the tell keeps both wrestlers in the clinch; rule tests and the smoke test pass. Electron port: not needed yet (unlisted).
+
+### 2026-12-03 — Benny's Sumo Stars: Chanko Feast redone as a bowl timing game
+
+Scope: Bryan found the push-your-luck eating game dull and designed a new one: a round bowl top-centre with sweet spots
+on its rim and a marker circling the rim; press on a sweet spot; each bowl has one more spot; a miss ends it; no time
+limit. His decisions: timed for everyone but forgiving (the one always-timed training game, speed from Meter Speed);
+a Next Bowl / Pause choice between bowls; only one more spot per bowl; 5 bowls at most.
+
+- `js/core/training.js`: Chanko Feast rules replaced (seeded spot layout, `bite`, `under`, `angle`, `lap`, `fits`;
+  2 coins a spot, 3 a bowl, 1% boost a spot); `CHANKO` constants exported; `RISK` removed.
+- `js/game.js`: the `rim` phase (a MECHANIC like the meter: either switch on the press, frozen when away; Escape
+  pauses; Pause/Continue brings the bowl back with the marker from the top); saves after every bite in a tournament;
+  an old saved feast starts fresh.
+- `js/ui.js`: the bowl (an SVG button: rim, striped spot bands, marker ball and handle; the spot under the marker
+  swells); Meter Speed is no longer disabled under Power: Automatic, since the bowl uses it.
+- `css/sumo.css`: bowl styles. `js/world.js`: finished bowls stack on the table; a miss wobbles.
+- `index.html`: version strings. `tests/career.test.cjs` (5 new Chanko tests replace the 3 old ones),
+  `tests/dom-smoke.cjs` (the tournament's Chanko days bite spots, clear a bowl, choose Next Bowl and miss; Meter Speed
+  row always on); `DESIGN.md` (new section "Chanko Feast: the bowl").
+
+Verification: rule tests pass (42); the smoke test passes all three sessions; in Chrome (Playwright) the bowl draws
+top-centre, bites on spots eat them and a cleared bowl stacks on the table. Not checked: real switches, timing feel
+with Ben. Electron port: not needed yet (unlisted).
+
+Follow-up the same day (Bryan played it: "nearly perfect", bowl a little bigger): `css/sumo.css` bowl up to 420 px
+(44vmin, was 340 px / 36vmin); `js/world.js` the camera looks 1.3 m higher during Chanko Feast only, so the wrestler and
+table sit below the bowl and above the caption; `index.html` versions; `DESIGN.md`. Checked in Chrome at 1280x800 and
+1920x1080. Electron port: not needed yet (unlisted).

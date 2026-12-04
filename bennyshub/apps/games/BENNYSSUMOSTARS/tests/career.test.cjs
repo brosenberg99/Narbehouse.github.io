@@ -143,42 +143,88 @@ test('every game has the shared shape', () => {
     const g = training.GAMES[id];
     ['create', 'view', 'meter', 'choose', 'result'].forEach(k => assert.equal(typeof g[k], 'function', id + '.' + k));
     assert.ok(g.name && g.intro && /no timer/i.test(g.intro), id + ' says there is no timer');
+    assert.ok(g.blurb, id + ' has a blurb');
   }
 });
 
-test('Chanko Feast: stopping keeps every bowl; always eating ends within the budget', () => {
-  const g = training.GAMES.chanko;
-  const stopNow = run(g, { seed: 1 }, () => 'stop');
-  assert.equal(stopNow.result.score, 1);
+const CH = training.CHANKO;
+const chanko = training.GAMES.chanko;
+// Eat every bowl; `aim(s, i)` says where to press for spot i (its centre by default).
+function feast(seed, aim, stopAfter) {
+  const s = chanko.create({ seed });
+  let presses = 0;
+  while (!training.done(s) && presses < 40) {
+    if (s.stage === 'next') { assert.equal(chanko.view(s).choices[0].id, 'next'); chanko.choose(s, 'next'); continue; }
+    if (stopAfter != null && s.ate >= stopAfter) { chanko.bite(s, 0); presses += 1; continue; }     // the top is always bare
+    const i = s.eaten.indexOf(false);
+    chanko.bite(s, aim ? aim(s, i) : s.spots[i]);
+    presses += 1;
+  }
+  return { s, result: chanko.result(s) };
+}
+
+test('Chanko Feast: bowl n has n sweet spots, wide apart and clear of the top', () => {
   for (let seed = 0; seed < 300; seed++) {
-    const greedy = run(g, { seed }, () => 'more');
-    assert.ok(greedy.picks <= 7);
-    assert.ok(greedy.result.boost <= training.BOOST_MAX);
-    if (greedy.s.hiccups) assert.equal(greedy.result.score, Math.floor(greedy.s.bowls / 2));
+    const s = chanko.create({ seed });
+    for (let n = 1; n <= CH.BOWLS; n++) {
+      assert.equal(s.spots.length, n);
+      const sorted = s.spots.slice().sort((x, y) => x - y);
+      sorted.forEach((c, i) => {
+        assert.ok(c >= CH.CLEAR && c <= 360 - CH.CLEAR, 'clear of the top: ' + c);
+        if (i) assert.ok(c - sorted[i - 1] >= CH.GAP, 'spots ' + CH.GAP + ' degrees apart or more');
+      });
+      assert.ok(chanko.view(s).rim, 'a bowl under way is the rim');
+      s.spots.forEach((c) => chanko.bite(s, c));
+      if (n < CH.BOWLS) { assert.equal(s.stage, 'next'); chanko.choose(s, 'next'); }
+    }
+    assert.ok(training.done(s));
   }
 });
 
-test('Chanko Feast: bowls 2 and 3 are always safe, and the risk is said in words', () => {
-  const g = training.GAMES.chanko;
-  for (let seed = 0; seed < 200; seed++) {
-    const s = g.create({ seed });
-    g.choose(s, 'more'); assert.equal(s.hiccups, false);
-    g.choose(s, 'more'); assert.equal(s.hiccups, false);
-  }
-  const s = g.create({ seed: 3 });
-  assert.match(g.view(s).choices[0].sub, /none/);
-  s.bowls = 6;
-  assert.match(g.view(s).choices[0].sub, /big/);
+test('Chanko Feast: every spot in 5 bowls is a full feast; a miss ends it and keeps what was eaten', () => {
+  const full = feast(4);
+  assert.equal(full.result.score, 15);
+  assert.equal(full.result.money, 15 * CH.PER_SPOT + 5 * CH.PER_BOWL);
+  assert.equal(full.result.boost, training.BOOST_MAX);
+  const early = feast(4, null, 4);                       // bowls 1 and 2, one bite of bowl 3, then a miss
+  assert.ok(early.s.missed);
+  assert.equal(early.result.score, 4);
+  assert.equal(early.s.cleared, 2);
+  assert.equal(early.result.money, 4 * CH.PER_SPOT + 2 * CH.PER_BOWL);
+  assert.ok(early.result.money < full.result.money);
+  const none = feast(4, null, 0);
+  assert.equal(none.result.score, 0);
+  assert.equal(none.result.money, 0);
 });
 
-test('Chanko Feast: stopping at 4 or 5 beats eating until the hiccups, on average', () => {
-  const g = training.GAMES.chanko;
-  let careful = 0, greedy = 0;
-  for (let seed = 0; seed < 2000; seed++) {
-    careful += run(g, { seed }, (v, s) => (s.bowls >= 4 ? 'stop' : 'more')).result.money;
-    greedy += run(g, { seed }, () => 'more').result.money;
-  }
-  assert.ok(careful > greedy, 'pushing your luck too far does not pay: ' + careful + ' vs ' + greedy);
+test('Chanko Feast: the spot is forgiving at its edges; an eaten spot is bare rim', () => {
+  const s = chanko.create({ seed: 9 });
+  const c = s.spots[0], edge = CH.SPOT / 2 + CH.GRACE;
+  assert.equal(chanko.under(s, c + edge - 0.5), 0);
+  assert.equal(chanko.under(s, c - edge + 0.5), 0);
+  assert.equal(chanko.under(s, c + edge + 1), -1);
+  chanko.bite(s, c + edge - 0.5);                        // bowl 1 cleared
+  chanko.choose(s, 'next');
+  const d = s.spots[0];
+  chanko.bite(s, d);
+  assert.equal(chanko.bite(s, d).hit, -1, 'a second bite on the same spot is a miss');
+  assert.ok(s.missed && training.done(s));
+});
+
+test('Chanko Feast: the marker laps at the Meter Speed, Very Slow by default', () => {
+  assert.equal(chanko.lap('verySlow'), 6000);
+  assert.equal(chanko.lap('nonsense'), 6000);
+  assert.equal(chanko.angle(1500, 'verySlow'), 90);
+  assert.equal(chanko.angle(6000 + 3000, 'verySlow'), 180);
+  // at Very Slow a spot is under the marker for more than half a second; at Normal, a quarter
+  assert.ok((CH.SPOT / 360) * chanko.lap('verySlow') >= 600);
+  assert.ok((CH.SPOT / 360) * chanko.lap('normal') >= 250);
+  assert.ok((CH.GAP / 360) * chanko.lap('verySlow') >= 1000, 'a calm second between neighbouring spots');
+});
+
+test('Chanko Feast: an old save from the push-your-luck version does not fit', () => {
+  assert.equal(chanko.fits({ game: 'chanko', bowls: 3, hiccups: false }), false);
+  assert.equal(chanko.fits(chanko.create({ seed: 1 })), true);
 });
 
 test('Smash It: one object for each strike; the right strike smashes, the wrong one still scores', () => {

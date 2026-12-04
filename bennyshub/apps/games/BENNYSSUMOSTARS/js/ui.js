@@ -96,7 +96,14 @@ SUMO.ui = (function () {
     el.trainPause = h('button', 'sumo-btn pause-btn', 'Pause');
     el.trainPause.type = 'button';
 
-    el.hud.append(el.top, el.trainTop, el.caption, el.meter, el.choices, el.trainChoices);
+    // Chanko Feast's bowl: a button, so a click or tap is a bite too. Drawn per bowl (train.bowl).
+    el.bowl = h('button', 'train-bowl');
+    el.bowl.type = 'button';
+    el.bowl.setAttribute('aria-label', 'Take a bite');
+    el.bowl.hidden = true;
+    el.bowl.addEventListener('click', function () { G().meterPress(); });
+
+    el.hud.append(el.top, el.trainTop, el.bowl, el.caption, el.meter, el.choices, el.trainChoices);
 
     el.card = h('div', 'sumo-card');
     el.title = h('h1', 'card-title');
@@ -257,8 +264,9 @@ SUMO.ui = (function () {
         } },
       { id: 'set:power', label: 'Power: ' + (timed ? 'Timed Press' : 'Automatic'), speak: 'Power, ' + (timed ? 'Timed Press' : 'Automatic'),
         action: function () { S.cycle('power'); redraw(); SUMO.voice.speak(POWER_SAY[S.get('power')]); } },
-      { id: 'set:meter', label: 'Meter Speed: ' + SUMO.meter.SPEED_LABELS[S.get('meterSpeed')], disabled: !timed,
-        sub: timed ? '' : 'Used with Power: Timed Press',
+      // Used by Timed Press and by Chanko Feast's bowl, which is timed for everyone, so never disabled
+      { id: 'set:meter', label: 'Meter Speed: ' + SUMO.meter.SPEED_LABELS[S.get('meterSpeed')],
+        sub: timed ? 'The power meter and the Chanko bowl' : 'The Chanko bowl (and Power: Timed Press)',
         speak: 'Meter Speed, ' + SUMO.meter.SPEED_LABELS[S.get('meterSpeed')],
         action: function () { S.cycle('meterSpeed'); redraw(); SUMO.voice.speak('Meter speed: ' + SUMO.meter.SPEED_LABELS[S.get('meterSpeed')]); } },
       { id: 'set:opp', label: 'Opponents: ' + SUMO.bout.DIFFICULTY[S.get('opponents')].label,
@@ -496,8 +504,77 @@ SUMO.ui = (function () {
 
   // ---- training rounds -----------------------------------------------------------------------------
 
+  /* The bowl, seen from above: soup, a thick rim, the sweet spots as raised bands on the rim, and the marker, a ball
+     on the rim with a spoon-handle line from the middle. A spot is a band, not just a colour: wide, white-edged and
+     striped; an eaten spot is a thin dashed line. The spot under the marker swells, so "now" is plain to see. */
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const R = 78;                                             // the rim's radius in the 200 x 200 drawing
+  const sv = function (tag, attrs) {
+    const n = document.createElementNS(SVGNS, tag);
+    Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, attrs[k]); });
+    return n;
+  };
+  const rimPoint = function (deg, r) {
+    const t = deg * Math.PI / 180;
+    return [100 + r * Math.sin(t), 100 - r * Math.cos(t)];
+  };
+  const arc = function (centre, width, r) {
+    const a = rimPoint(centre - width / 2, r), b = rimPoint(centre + width / 2, r);
+    return 'M' + a[0].toFixed(2) + ' ' + a[1].toFixed(2) + ' A' + r + ' ' + r + ' 0 0 1 ' + b[0].toFixed(2) + ' ' + b[1].toFixed(2);
+  };
+  let bowlParts = null;
+
   const train = {
     status: function (text) { el.trainTop.textContent = text || ''; },
+    // Show a bowl ({ spots, eaten, size } from the Chanko rules), or hide it (null).
+    bowl: function (rim) {
+      el.bowl.hidden = !rim;
+      el.bowl.classList.remove('missed');
+      el.bowl.textContent = '';
+      bowlParts = null;
+      if (!rim) return;
+      const svg = sv('svg', { viewBox: '0 0 200 200', 'aria-hidden': 'true' });
+      const defs = sv('defs');
+      const pat = sv('pattern', { id: 'spot-stripes', width: 8, height: 8, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' });
+      pat.append(sv('rect', { width: 8, height: 8, fill: '#2fbf6b' }), sv('rect', { width: 4, height: 8, fill: '#1f9d55' }));
+      defs.append(pat);
+      svg.append(defs);
+      svg.append(sv('circle', { cx: 100, cy: 100, r: R + 14, fill: '#f3e6b8', stroke: '#14101f', 'stroke-width': 5 }));
+      svg.append(sv('circle', { cx: 100, cy: 100, r: R - 12, fill: '#e8a24a', stroke: '#8d5a2b', 'stroke-width': 4 }));
+      [[-18, -10, 9], [16, -18, 7], [6, 16, 10], [-20, 18, 6]].forEach(function (b) {   // bits in the stew
+        svg.append(sv('circle', { cx: 100 + b[0], cy: 100 + b[1], r: b[2], fill: '#fff3d6', stroke: '#8d5a2b', 'stroke-width': 2 }));
+      });
+      svg.append(sv('circle', { cx: 100, cy: 100, r: R, fill: 'none', stroke: '#7a5a36', 'stroke-width': 10 }));
+      const spots = rim.spots.map(function (c, i) {
+        const g = sv('g', { class: 'bowl-spot' + (rim.eaten[i] ? ' eaten' : '') });
+        g.append(sv('path', { d: arc(c, rim.size, R), class: 'spot-edge' }), sv('path', { d: arc(c, rim.size, R), class: 'spot-band' }));
+        svg.append(g);
+        return g;
+      });
+      const hand = sv('line', { x1: 100, y1: 100, x2: 100, y2: 100 - R, class: 'bowl-hand' });
+      const ball = sv('circle', { cx: 100, cy: 100 - R, r: 11, class: 'bowl-ball' });
+      svg.append(hand, ball);
+      el.bowl.append(svg);
+      bowlParts = { spots, hand, ball };
+    },
+    // The marker at `deg`; `over`: the uneaten spot under it (-1 for none).
+    bowlMark: function (deg, over) {
+      if (!bowlParts) return;
+      const p = rimPoint(deg, R), q = rimPoint(deg, R - 26);
+      bowlParts.ball.setAttribute('cx', p[0].toFixed(2));
+      bowlParts.ball.setAttribute('cy', p[1].toFixed(2));
+      bowlParts.hand.setAttribute('x2', q[0].toFixed(2));
+      bowlParts.hand.setAttribute('y2', q[1].toFixed(2));
+      bowlParts.spots.forEach(function (g, i) { g.classList.toggle('under', i === over); });
+      el.bowl.classList.toggle('on-spot', over >= 0);
+    },
+    // A bite: spot `hit` eaten, or (-1) a miss at `deg`.
+    bowlBite: function (hit, deg) {
+      if (!bowlParts) return;
+      if (hit >= 0) { bowlParts.spots[hit].classList.add('eaten'); bowlParts.spots[hit].classList.remove('under'); return; }
+      el.bowl.classList.add('missed');
+      train.bowlMark(deg, -1);
+    },
     // Build this round's buttons (null: none while a pick plays out). `good` marks a named good answer (Gentle).
     choices: function (list) {
       el.trainChoices.textContent = '';

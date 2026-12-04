@@ -38,6 +38,7 @@ SUMO.world = (function () {
   let shuffle = 0, shuffleWant = 0;  // the side-step tell's foot-to-foot shuffle (eased 0..1)
   let orbit = 0;                    // the pair's turn round the clash point (radians), left where a circle ends
   let mode = 'ring';                // 'ring' (a bout) or 'train' (a training mini-game: the player alone with props)
+  let lookUp = 0;                   // metres the camera looks above its usual point (Chanko: the scene sits below the bowl)
 
   // ---- building ---------------------------------------------------------------------------------
 
@@ -452,7 +453,7 @@ SUMO.world = (function () {
     // Fixed three-quarter view from the front. Narrow windows stand further back so both edges stay in view.
     const back = camera.aspect < 1.5 ? 1.5 / Math.max(0.5, camera.aspect) : 1;
     camera.position.set(0, 5.6 * Math.min(back, 1.8), 11.6 * back);
-    camera.lookAt(0, 0.9, 0);
+    camera.lookAt(0, 0.9 + lookUp, 0);
     camera.updateProjectionMatrix();
   }
 
@@ -779,6 +780,7 @@ SUMO.world = (function () {
     orbit = 0;
     shuffle = shuffleWant = 0;
     mode = 'ring';
+    if (lookUp) { lookUp = 0; resize(); }
     clearProps();
     setFighters(oppId);
     if (ok && pos) { shownPos = pos; place(); }
@@ -789,6 +791,7 @@ SUMO.world = (function () {
      its poses are the real ones. The game calls training(kind), then trainObject(id) for each Smash It object, and
      trainShow(show) with the `show` a training rule returned; trainShow resolves when the showing is done. */
   const YOU_X = -0.9, PROP_X = 0.35;
+  const CHANKO_LOOK_UP = 1.3;
   let props = null, bowls = null, target = null;
 
   function clearProps() {
@@ -802,11 +805,14 @@ SUMO.world = (function () {
     you.tip = you.out = you.wobble = 0;
   }
 
-  // `state`: a resumed training game (its bowls are already on the table).
+  // `state`: a resumed training game (its finished bowls are already stacked on the table).
   function training(kind, state) {
     if (!ok) return;
     tweens.length = 0;
     mode = 'train';
+    // Chanko Feast's bowl fills the top of the screen, so the camera tilts up and the table drops below it
+    lookUp = kind === 'chanko' ? CHANKO_LOOK_UP : 0;
+    resize();
     clearProps();
     props = new T.Group();
     scene.add(props);
@@ -831,7 +837,7 @@ SUMO.world = (function () {
       bowls = new T.Group();
       bowls.position.set(PROP_X + 0.15, 0.68, 0.35);
       props.add(bowls);
-      const n = state && state.bowls ? state.bowls : 1;
+      const n = state && state.cleared ? state.cleared : 0;
       for (let i = 0; i < n; i++) addBowl();
     }
   }
@@ -954,14 +960,12 @@ SUMO.world = (function () {
         return wait(300);
       }).then(function () { you.setPose('idle'); });
     }
-    if (show.kind === 'hiccups') {
-      addBowl();
+    if (show.kind === 'miss') {                    // a spill: a startled wobble
       you.wobble = 1.8;
       return tween(1300, function (k) {
         you.group.position.y = Math.abs(Math.sin(k * Math.PI * 4)) * 0.18 * (1 - k);
       }).then(function () { you.wobble = 0; you.group.position.y = 0; });
     }
-    if (show.kind === 'stop') { you.setPose('cheer'); return wait(500); }
     return Promise.resolve();
   }
 
